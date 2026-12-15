@@ -57,23 +57,31 @@ function canonical(): CanonicalState {
 function makeOutput(): Output {
   if (MODE === "dry") return new DryOutput();
   if (MODE === "keyboard") return new KeyboardOutput(cfg.keyboard);
+  if (MODE === "postmsg") return new KeyboardOutput(cfg.keyboard, "postmsg", cfg.windowTitle ?? "Euro Truck Simulator 2");
   if (MODE === "vjoy") return new VJoyOutput(cfg.vjoy);
   try {
     return new VJoyOutput(cfg.vjoy);
   } catch (e: any) {
-    console.warn(`[bridge] vJoy unavailable (${e.message}) -> keyboard fallback`);
-    return new KeyboardOutput(cfg.keyboard);
+    console.warn(`[bridge] vJoy unavailable (${e.message}) -> postmsg fallback`);
+    try {
+      return new KeyboardOutput(cfg.keyboard, "postmsg", cfg.windowTitle ?? "Euro Truck Simulator 2");
+    } catch (e2: any) {
+      console.warn(`[bridge] postmsg unavailable (${e2.message}) -> keyboard fallback`);
+      return new KeyboardOutput(cfg.keyboard);
+    }
   }
 }
 const output: Output = makeOutput();
 console.log(`[bridge] output=${output.name} gamePort=${PORT} dashboard=http://localhost:${HTTP_PORT}`);
 
 // ---------------- phone listeners ----------------
+let tcpClient: any = null;
+let lastUdpReply = 0;
 const tcpServer = Bun.listen({
   hostname: "127.0.0.1",
   port: PORT,
   socket: {
-    open(sock: any) { console.log(`[tcp] phone connected ${sock.remoteAddress}:${sock.remotePort}`); sock.data = Buffer.alloc(0); },
+    open(sock: any) { console.log(`[tcp] phone connected ${sock.remoteAddress}:${sock.remotePort}`); sock.data = Buffer.alloc(0); tcpClient = sock; try { sock.write(`HELLO ${output.name.toUpperCase()}\n`); } catch {} },
     data(sock: any, data: Uint8Array) {
       lastTransport = "tcp/adb";
       sock.data = Buffer.concat([sock.data, Buffer.from(data)]);
@@ -84,7 +92,7 @@ const tcpServer = Bun.listen({
         ingest(line);
       }
     },
-    close() { console.log("[tcp] phone disconnected"); },
+    close(sock: any) { if (tcpClient === sock) tcpClient = null; console.log("[tcp] phone disconnected"); },
     error(_s: any, e: Error) { console.log("[tcp] error", e.message); },
   },
 });
@@ -93,7 +101,12 @@ console.log(`[tcp] listening 127.0.0.1:${tcpServer.port} (adb reverse tcp:${PORT
 const udpServer: any = await Bun.udpSocket({
   port: PORT,
   socket: {
-    data(_sock: any, buf: Uint8Array) { lastTransport = "udp/wifi"; ingest(new TextDecoder().decode(buf)); },
+    data(_sock: any, buf: Uint8Array, port: number, addr: string) {
+      lastTransport = "udp/wifi";
+      ingest(new TextDecoder().decode(buf));
+      const now = performance.now();
+      if (now - lastUdpReply > 900) { lastUdpReply = now; try { _sock.send(`HELLO ${output.name.toUpperCase()}\n`, port, addr); } catch {} }
+    },
     error(_s: any, e: Error) { console.log("[udp] error", e.message); },
   },
 });
@@ -187,7 +200,9 @@ if (process.stdin.isTTY) {
 }
 
 // ---------------- apply loop (10ms) ----------------
+let hbFrame = 0;
 setInterval(() => {
+  if (++hbFrame % 50 === 0 && tcpClient) { try { tcpClient.write(`HB ${output.name.toUpperCase()}\n`); } catch { tcpClient = null; } }
   const s = canonical();
   try { output.apply(s); } catch (e: any) { console.error("[output]", e.message); }
   if (clients.size && Math.random() < 0.5) {

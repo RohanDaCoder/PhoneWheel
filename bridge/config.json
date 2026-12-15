@@ -2,6 +2,7 @@
   "port": 42424,
   "httpPort": 8787,
   "mode": "auto",
+  "windowTitle": "Euro Truck Simulator 2",
   "steer": { "maxDeg": 45, "sensitivity": 1.2, "deadzoneDeg": 3, "smoothing": 0.4 },
   "vjoy": {
     "deviceId": 1,

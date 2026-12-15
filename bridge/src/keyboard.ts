@@ -15,9 +15,22 @@ const EXTENDED = new Set(["UP", "DOWN", "LEFT", "RIGHT"]);
 const KEYEVENTF_SCANCODE = 0x0008, KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_EXTENDEDKEY = 0x0001;
 const PULSE_KEYS = ["gearUp", "gearDn", "cruiseUp", "cruiseDn"]; // rising-edge tap buttons
 
+const VKMAP: Record<string, number> = {
+  A: 0x41, B: 0x42, C: 0x43, D: 0x44, E: 0x45, F: 0x46, G: 0x47, H: 0x48, I: 0x49, J: 0x4A,
+  K: 0x4B, L: 0x4C, M: 0x4D, N: 0x4E, O: 0x4F, P: 0x50, Q: 0x51, R: 0x52, S: 0x53,
+  T: 0x54, U: 0x55, V: 0x56, W: 0x57, X: 0x58, Y: 0x59, Z: 0x5A,
+  SPACE: 0x20, TAB: 0x09, COMMA: 0xBC, DOT: 0xBE, SLASH: 0xBF, MINUS: 0xBD, EQUAL: 0xBB,
+  BRACKET_L: 0xDB, BRACKET_R: 0xDD, SEMICOLON: 0xBA, APOSTROPHE: 0xDE,
+  UP: 0x26, DOWN: 0x28, LEFT: 0x25, RIGHT: 0x27,
+  NUM1: 0x31, NUM2: 0x32, NUM3: 0x33, NUM4: 0x34, NUM5: 0x35, NUM6: 0x36, NUM7: 0x37, NUM8: 0x38, NUM9: 0x39, NUM0: 0x30,
+};
+
 export class KeyboardOutput {
   name = "keyboard";
   private sendInput: any;
+  private postMessage: any;
+  private hwnd: any = null;
+  private usePost: boolean;
   private keys: any;
   private held = new Map<string, { name: string }>();
   private prevBtn: Record<string, boolean> = {};
@@ -25,15 +38,34 @@ export class KeyboardOutput {
   private buf = new Uint8Array(40); // x64 INPUT
   private view = new DataView(this.buf.buffer);
 
-  constructor(cfg: any) {
-    const { symbols } = dlopen("user32.dll", {
-      SendInput: { args: [FFIType.u32, FFIType.ptr, FFIType.i32], returns: FFIType.u32 },
-    });
-    this.sendInput = symbols.SendInput;
+  constructor(cfg: any, transport: "sendinput" | "postmsg" = "sendinput", windowTitle = "Euro Truck Simulator 2") {
+    this.usePost = transport === "postmsg";
+    this.name = this.usePost ? "postmsg" : "keyboard";
+    if (this.usePost) {
+      const { symbols } = dlopen("user32.dll", {
+        FindWindowA: { args: [FFIType.ptr, FFIType.cstring], returns: FFIType.ptr },
+        PostMessageW: { args: [FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+      });
+      this.hwnd = symbols.FindWindowA(null, windowTitle);
+      if (!this.hwnd) throw new Error(`window not found: ${windowTitle}`);
+      this.postMessage = symbols.PostMessageW;
+    } else {
+      const { symbols } = dlopen("user32.dll", {
+        SendInput: { args: [FFIType.u32, FFIType.ptr, FFIType.i32], returns: FFIType.u32 },
+      });
+      this.sendInput = symbols.SendInput;
+    }
     this.keys = cfg;
   }
 
-  private emit(scan: number, extended: boolean, down: boolean) {
+  private emit(name: string, scan: number, extended: boolean, down: boolean) {
+    if (this.usePost) {
+      const vk = VKMAP[name.toUpperCase()];
+      if (vk === undefined) return;
+      const lparam = scan * 65536 + 1 + (extended ? 16777216 : 0) + (down ? 0 : 1073741824 + 2147483648);
+      this.postMessage(this.hwnd, down ? 0x0100 : 0x0101, vk, lparam);
+      return;
+    }
     this.buf.fill(0);
     this.view.setUint32(0, 1, true); // INPUT_KEYBOARD
     this.view.setUint16(10, scan, true);
@@ -47,8 +79,8 @@ export class KeyboardOutput {
     const scan = SCAN[name.toUpperCase()];
     if (scan === undefined) { console.warn(`[keyboard] unknown key '${name}' for ${logical}`); return; }
     const isDown = this.held.has(logical);
-    if (down && !isDown) { this.emit(scan, EXTENDED.has(name.toUpperCase()), true); this.held.set(logical, { name }); }
-    else if (!down && isDown) { this.emit(scan, EXTENDED.has(name.toUpperCase()), false); this.held.delete(logical); }
+    if (down && !isDown) { this.emit(name, scan, EXTENDED.has(name.toUpperCase()), true); this.held.set(logical, { name }); }
+    else if (!down && isDown) { this.emit(name, scan, EXTENDED.has(name.toUpperCase()), false); this.held.delete(logical); }
   }
 
   apply(s: CanonicalState) {

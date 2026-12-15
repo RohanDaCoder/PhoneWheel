@@ -63,6 +63,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     volatile long packetsSent = 0;
     volatile boolean linkOk = false;
     volatile String transport = "-";
+    // bridge heartbeat (bidirectional proof the bridge is alive, not just socket writes)
+    volatile boolean tcpUp = false;
+    volatile long lastBridgeMsgMs = 0;
+    volatile String bridgeMode = "-";
+    boolean udpReaderStarted = false;
     long lastUiMs = 0;
 
     // ---- gyro bias / drift guard ----
@@ -444,10 +449,26 @@ public class MainActivity extends Activity implements SensorEventListener {
         steerReadout.setTextColor(Math.abs(a) > 40 ? 0xFFEF4444 : 0xFF34D399);
         if (now - lastUiMs > 250) {
             lastUiMs = now;
-            linkStatus.setText(streaming
-                    ? (linkOk ? "● LINK " : "○ LINK ") + transport + " " + packetsSent
-                    : "[paused]");
-            linkStatus.setTextColor(linkOk && streaming ? 0xFF34D399 : 0xFFEF4444);
+            // status tiers: PAUSED > LIVE (fresh bridge heartbeat) > CONNECTING/SENT > NO LINK
+            if (!streaming) {
+                linkStatus.setText("[paused]");
+                linkStatus.setTextColor(0xFFEF4444);
+            } else {
+                long age = lastBridgeMsgMs > 0 ? now - lastBridgeMsgMs : Long.MAX_VALUE;
+                if (age < 2000) {
+                    linkStatus.setText("● LIVE " + bridgeMode + " " + packetsSent);
+                    linkStatus.setTextColor(0xFF34D399);
+                } else if (tcpUp) {
+                    linkStatus.setText("◌ TCP · NO HB");
+                    linkStatus.setTextColor(0xFFFBBF24);
+                } else if (linkOk) {
+                    linkStatus.setText("◌ SENT · NO REPLY");
+                    linkStatus.setTextColor(0xFFFBBF24);
+                } else {
+                    linkStatus.setText("○ NO LINK");
+                    linkStatus.setTextColor(0xFFEF4444);
+                }
+            }
         }
     }
     @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
@@ -468,6 +489,48 @@ public class MainActivity extends Activity implements SensorEventListener {
         } catch (Exception ex) { return null; }
     }
 
+    void noteBridgeMsg(String line) {
+        if (line == null) return;
+        line = line.trim();
+        if (line.startsWith("HELLO") || line.startsWith("HB")) {
+            String[] p = line.split("\\s+");
+            if (p.length > 1) bridgeMode = p[1];
+            lastBridgeMsgMs = SystemClock.elapsedRealtime();
+        }
+    }
+    void startTcpReader(Socket s) {
+        Thread t = new Thread(() -> {
+            try {
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), "UTF-8"));
+                String line;
+                while ((line = r.readLine()) != null) noteBridgeMsg(line);
+            } catch (Exception ignored) {}
+            if (!s.isClosed()) { try { s.close(); } catch (Exception ignored) {} }
+            tcpUp = false;
+        });
+        t.setDaemon(true); t.start();
+    }
+    void startUdpReader(DatagramSocket s) {
+        if (udpReaderStarted) return;
+        udpReaderStarted = true;
+        Thread t = new Thread(() -> {
+            byte[] buf = new byte[128];
+            while (true) {
+                if (targetIp.startsWith("127.")) { try { Thread.sleep(200); } catch (Exception ignored) {} continue; }
+                try {
+                    DatagramPacket p = new DatagramPacket(buf, buf.length);
+                    s.receive(p);
+                    noteBridgeMsg(new String(p.getData(), p.getOffset(), p.getLength(), "UTF-8"));
+                } catch (java.net.SocketTimeoutException e) {
+                    // loop again; freshness judged by timestamp in UI
+                } catch (Exception e) {
+                    if (s.isClosed()) break;
+                }
+            }
+        });
+        t.setDaemon(true); t.start();
+    }
+
     void startSender() {
         sendThread = new Thread(() -> {
             Socket tcp = null; OutputStream tcpOut = null; DatagramSocket udp = null;
@@ -482,17 +545,23 @@ public class MainActivity extends Activity implements SensorEventListener {
                         if (tcp == null || tcp.isClosed()) {
                             tcp = new Socket(InetAddress.getByName(targetIp), PC_PORT);
                             tcp.setTcpNoDelay(true); tcpOut = tcp.getOutputStream();
+                            tcpUp = true;
+                            startTcpReader(tcp);
                         }
                         tcpOut.write(data); tcpOut.flush();
                     } else {
                         transport = "UDP";
-                        if (udp == null) udp = new DatagramSocket();
+                        if (udp == null) {
+                            udp = new DatagramSocket();
+                            udp.setSoTimeout(300);
+                            startUdpReader(udp);
+                        }
                         udp.send(new DatagramPacket(data, data.length, InetAddress.getByName(targetIp), PC_PORT));
                     }
                     linkOk = true; packetsSent++;
                     Thread.sleep(SEND_MS); // pace to ~60 Hz (was missing on success path)
                 } catch (Exception ex) {
-                    linkOk = false;
+                    linkOk = false; tcpUp = false;
                     Log.e("GyroWheel", "send failed, reconnecting", ex);
                     try { if (tcp != null) tcp.close(); } catch (Exception ignored) {}
                     tcp = null; tcpOut = null;
