@@ -424,7 +424,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (driftGuard && !calibrating && still && stillSinceMs > 0 && now - stillSinceMs > STILL_HOLD_MS) {
                 slewRefTowardCur(0.008f);
             }
-            float raw = wrap180(wheelMode ? yawZ(qMul(q, qConj(qRef))) : rollX(qMul(q, qConj(qRef))));
+            float raw = wrap180(wheelMode ? yawZ(qMul(q, qConj(qRef))) : -rollX(qMul(q, qConj(qRef)))); // tilt inverted per user preference
             // spike rejection: magnetic/fusion jumps show as huge one-sample leaps; hold last good angle.
             float jump = Math.abs(wrap180(raw - lastRawDeg));
             if (jump > 45f && spikeStreak < 10) {
