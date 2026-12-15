@@ -1,0 +1,8 @@
+build/
+node_modules/
+__pycache__/
+*.idsig
+*.log
+*.err
+*.png
+*.class

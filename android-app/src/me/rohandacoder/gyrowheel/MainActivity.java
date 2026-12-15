@@ -1,0 +1,523 @@
+package me.rohandacoder.gyrowheel;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
+import android.os.SystemClock;
+import android.os.Vibrator;
+import android.util.Log;
+import android.view.LayoutInflater;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ProgressBar;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * ETS2 Gyro Wheel (me.rohandacoder.gyrowheel)
+ * Gyro steering + touch pedals/buttons -> JSON v2 @60Hz -> Bun bridge -> ETS2.
+ * Gyro drift handling: SETTINGS learns gyro bias from a 3s still calibration and
+ * the drift guard slowly re-zeros the reference while the phone is truly still.
+ */
+public class MainActivity extends Activity implements SensorEventListener {
+
+    static final int PC_PORT = 42424;
+    static final int SEND_MS = 16;
+    static final float SMOOTH = 0.22f;
+    float lastRawDeg = 0f;
+    int spikeStreak = 0;
+    static final String PREFS = "gyrowheel";
+    static final long CALIB_MS = 15000;
+    static final long STILL_HOLD_MS = 1500;
+
+    SensorManager sensorManager;
+    float[] qRef = null, qCur = null;
+    float angleDeg = 0f;
+    boolean wheelMode = true;
+    boolean streaming = true;
+    String targetIp = "127.0.0.1";
+    volatile float throttle = 0f, brake = 0f;
+    final Map<String, Boolean> btn = new HashMap<>();
+    volatile long packetsSent = 0;
+    volatile boolean linkOk = false;
+    volatile String transport = "-";
+    long lastUiMs = 0;
+
+    // ---- gyro bias / drift guard ----
+    final float[] gyroBias = {0f, 0f, 0f};       // rad/s, learned in calibration
+    final float[] rawGyro = {0f, 0f, 0f};
+    float gyroMagSmooth = 1f;                     // EMA of |(gyro - bias)|
+    long stillSinceMs = -1;
+    boolean driftGuard = true;
+    float stillThreshold = 0.08f;                 // rad/s
+    boolean calibrating = false;
+    long calibStartMs = 0;
+    final double[] calibSum = {0, 0, 0};
+    int calibCount = 0;
+    // settings dialog live views (null when dialog closed)
+    TextView dlgBiasText, dlgStillValue;
+    ProgressBar dlgProgress;
+    Button dlgCalibBtn;
+
+    TextView steerReadout, linkStatus;
+    SteeringView wheelView;
+    Button indLBtn, indRBtn, hazardBtn;
+    EditText ipEdit;
+    Thread sendThread;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setContentView(R.layout.activity_main);
+
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        targetIp = p.getString("ip", "127.0.0.1");
+        wheelMode = p.getBoolean("wheelMode", true);
+        streaming = p.getBoolean("streaming", true);
+        throttle = p.getFloat("thr", 0f); brake = p.getFloat("brk", 0f);
+        driftGuard = p.getBoolean("driftGuard", true);
+        stillThreshold = p.getFloat("stillThresh", 0.08f);
+        gyroBias[0] = p.getFloat("biasX", 0f); gyroBias[1] = p.getFloat("biasY", 0f); gyroBias[2] = p.getFloat("biasZ", 0f);
+        for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","map","eng","wiper","gearUp","gearDn","cruiseUp","cruiseDn","cruise"}) btn.put(k, false);
+
+        steerReadout = findViewById(R.id.steerReadout);
+        linkStatus = findViewById(R.id.linkStatus);
+        wheelView = findViewById(R.id.wheelView);
+        indLBtn = findViewById(R.id.btnIndL);
+        indRBtn = findViewById(R.id.btnIndR);
+        hazardBtn = findViewById(R.id.btnHazard);
+        ipEdit = findViewById(R.id.ipEdit);
+        ipEdit.setText(targetIp);
+
+        bindIndicator(indLBtn, "il");
+        bindIndicator(indRBtn, "ir");
+        hazardBtn.setOnClickListener(v -> {
+            tap(v);
+            boolean on = !btn.getOrDefault("hz", false);
+            btn.put("hz", on);
+            btn.put("il", on); btn.put("ir", on); // hazard = both sides flashing in-game
+            syncIndicators();
+        });
+        bindPedalButton(R.id.btnThrottle, true);
+        bindPedalButton(R.id.btnBrake, false);
+        bindLights((Button) findViewById(R.id.btnLights));
+        bindFlash((Button) findViewById(R.id.btnDipper));
+        bindToggle(R.id.btnWiper, "wiper");
+        bindToggle(R.id.btnMap, "map");
+        bindToggle(R.id.btnEng, "eng");
+        bindMomentary(R.id.btnHorn, "horn");
+        bindMomentary(R.id.btnGearUp, "gearUp");
+        bindMomentary(R.id.btnGearDn, "gearDn");
+        bindMomentary(R.id.btnCruiseUp, "cruiseUp");
+        bindMomentary(R.id.btnCruiseDn, "cruiseDn");
+        bindToggle(R.id.btnCruiseToggle, "cruise");
+        bindMomentary(R.id.btnHandbrake, "hb");
+
+        Button modeBtn = findViewById(R.id.btnMode);
+        modeBtn.setText(wheelMode ? "MODE: WHEEL" : "MODE: TILT");
+        modeBtn.setOnClickListener(v -> {
+            tap(v);
+            wheelMode = !wheelMode;
+            modeBtn.setText(wheelMode ? "MODE: WHEEL" : "MODE: TILT");
+            p.edit().putBoolean("wheelMode", wheelMode).apply();
+            center();
+        });
+
+        Button streamBtn = findViewById(R.id.btnStream);
+        streamBtn.setSelected(streaming);
+        streamBtn.setOnClickListener(v -> {
+            tap(v);
+            streaming = !streaming;
+            streamBtn.setSelected(streaming);
+            p.edit().putBoolean("streaming", streaming).apply();
+        });
+
+        findViewById(R.id.btnCenter).setOnClickListener(v -> { tap(v); center(); });
+        findViewById(R.id.btnSettings).setOnClickListener(v -> { tap(v); showSettings(); });
+
+        ipEdit.setOnEditorActionListener((v, a, e) -> { saveIp(); return true; });
+        ipEdit.setOnFocusChangeListener((v, has) -> { if (!has) saveIp(); });
+
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        startSender();
+    }
+
+    void saveIp() {
+        String t = ipEdit.getText().toString().trim();
+        if (!t.isEmpty()) { targetIp = t; getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("ip", t).apply(); }
+        ipEdit.clearFocus();
+    }
+    void tap(View v) { v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); }
+    void buzz(long ms) {
+        try {
+            Vibrator vb = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (vb != null && vb.hasVibrator()) vb.vibrate(ms);
+        } catch (Exception ignored) { /* haptics are cosmetic; never crash */ }
+    }
+
+    void syncIndicators() {
+        indLBtn.setSelected(btn.getOrDefault("il", false));
+        indRBtn.setSelected(btn.getOrDefault("ir", false));
+        hazardBtn.setSelected(btn.getOrDefault("hz", false));
+    }
+    void bindIndicator(Button b, String key) {
+        b.setOnClickListener(v -> {
+            tap(v);
+            if (btn.getOrDefault("hz", false)) { btn.put("hz", false); btn.put("il", false); btn.put("ir", false); }
+            boolean on = !btn.getOrDefault(key, false);
+            btn.put(key, on);
+            syncIndicators();
+        });
+    }
+    boolean dipLatched = false;
+    boolean lightsOn = false;
+    long lastLightsTapMs = 0, lightsDownMs = 0;
+    boolean lightsWasDouble = false;
+    /** DIPPER button: flash high beam while held; release returns to latched state (from LIGHTS double-click). */
+    void bindFlash(Button b) {
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                btn.put("dip", true);
+                b.setSelected(true);
+                tap(v);
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                btn.put("dip", dipLatched);
+                b.setSelected(dipLatched);
+            }
+            return false;
+        });
+    }
+    /** LIGHTS button: single click toggles lights; double-click toggles high-beam (dipper) latch. */
+    void bindLights(Button b) {
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            long now = SystemClock.elapsedRealtime();
+            if (a == MotionEvent.ACTION_DOWN) {
+                lightsWasDouble = (now - lastLightsTapMs) < 350;
+                lightsDownMs = now;
+                tap(v);
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                if (lightsWasDouble) {
+                    dipLatched = !dipLatched;
+                    btn.put("dip", dipLatched);
+                    lastLightsTapMs = 0;
+                    buzz(80);
+                } else {
+                    lightsOn = !lightsOn;
+                    btn.put("lights", lightsOn);
+                    lastLightsTapMs = lightsDownMs;
+                }
+                b.setSelected(lightsOn || dipLatched);
+            }
+            return false;
+        });
+    }
+    /** Hold-to-press pedal button: down = 100%, release = 0. */
+    void bindPedalButton(int id, boolean isThrottle) {
+        Button b = findViewById(id);
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                if (isThrottle) throttle = 1f; else brake = 1f;
+                b.setSelected(true); tap(v);
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                if (isThrottle) throttle = 0f; else brake = 0f;
+                b.setSelected(false);
+            }
+            return false;
+        });
+    }
+    void bindToggle(int id, String key) {
+        Button b = findViewById(id);
+        b.setOnClickListener(v -> {
+            tap(v);
+            boolean on = !btn.getOrDefault(key, false);
+            btn.put(key, on); b.setSelected(on);
+        });
+    }
+    void bindMomentary(int id, String key) {
+        Button b = findViewById(id);
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) { btn.put(key, true); tap(v); }
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) btn.put(key, false);
+            return false;
+        });
+    }
+
+    void center() {
+        synchronized (this) { if (qCur != null) qRef = qCur.clone(); angleDeg = 0f; lastRawDeg = 0f; spikeStreak = 0; }
+    }
+
+    // ---------------- settings + calibration ----------------
+    String biasText() {
+        return String.format(Locale.US, "bias  x:%+.4f  y:%+.4f  z:%+.4f rad/s   |ω−bias|: %.3f (still < %.2f)",
+                gyroBias[0], gyroBias[1], gyroBias[2], gyroMagSmooth, stillThreshold);
+    }
+
+    void showSettings() {
+        View root = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null);
+        dlgBiasText = root.findViewById(R.id.biasText);
+        dlgStillValue = root.findViewById(R.id.stillValue);
+        dlgProgress = root.findViewById(R.id.calibProgress);
+        dlgCalibBtn = root.findViewById(R.id.btnCalibrate);
+        Switch sw = root.findViewById(R.id.switchDriftGuard);
+        SeekBar seek = root.findViewById(R.id.seekStill);
+        sw.setChecked(driftGuard);
+        seek.setProgress(Math.round(stillThreshold * 1000));
+        dlgStillValue.setText(String.format(Locale.US, "%.2f rad/s", stillThreshold));
+        dlgBiasText.setText(biasText());
+
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(root).create();
+        sw.setOnCheckedChangeListener((b, on) -> {
+            driftGuard = on;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("driftGuard", on).apply();
+        });
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
+                stillThreshold = pr / 1000f;
+                dlgStillValue.setText(String.format(Locale.US, "%.2f rad/s", stillThreshold));
+                if (dlgBiasText != null) dlgBiasText.setText(biasText());
+            }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("stillThresh", stillThreshold).apply();
+            }
+        });
+        dlgCalibBtn.setOnClickListener(v -> startCalibration());
+        root.findViewById(R.id.btnClose).setOnClickListener(v -> dlg.dismiss());
+        root.findViewById(R.id.btnReset).setOnClickListener(v -> {
+            calibrating = false;
+            dipLatched = false; btn.put("dip", false);
+            lightsOn = false; btn.put("lights", false);
+            ((Button) findViewById(R.id.btnLights)).setSelected(false);
+            ((Button) findViewById(R.id.btnDipper)).setSelected(false);
+            gyroBias[0] = gyroBias[1] = gyroBias[2] = 0f;
+            driftGuard = true; stillThreshold = 0.08f; wheelMode = true;
+            targetIp = "127.0.0.1"; throttle = brake = 0f;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
+            sw.setChecked(true); seek.setProgress(80);
+            throttle = brake = 0f;
+            ipEdit.setText(targetIp);
+            if (dlgBiasText != null) dlgBiasText.setText(biasText());
+            center();
+            buzz(60);
+        });
+        dlg.setOnDismissListener(d -> { dlgBiasText = null; dlgProgress = null; dlgCalibBtn = null; calibrating = false; });
+        dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        dlg.show();
+        // landscape phones are short: cap dialog at 92% x 85% of screen (content scrolls)
+        android.view.Window w = dlg.getWindow();
+        if (w != null) {
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            w.setLayout((int) (dm.widthPixels * 0.92), (int) (dm.heightPixels * 0.85));
+        }
+    }
+
+    void startCalibration() {
+        calibrating = true;
+        calibStartMs = SystemClock.elapsedRealtime();
+        calibSum[0] = calibSum[1] = calibSum[2] = 0;
+        calibCount = 0;
+        if (dlgCalibBtn != null) dlgCalibBtn.setText("CALIBRATING… KEEP PHONE PERFECTLY STILL");
+        if (dlgProgress != null) dlgProgress.setProgress(0);
+        buzz(40);
+    }
+
+    void onGyroSample(float x, float y, float z) {
+        rawGyro[0] = x; rawGyro[1] = y; rawGyro[2] = z;
+        float cx = x - gyroBias[0], cy = y - gyroBias[1], cz = z - gyroBias[2];
+        float mag = (float) Math.sqrt(cx*cx + cy*cy + cz*cz);
+        gyroMagSmooth += 0.15f * (mag - gyroMagSmooth);
+
+        long now = SystemClock.elapsedRealtime();
+        if (calibrating) {
+            // moved too much? restart the 3s window instead of learning garbage
+            if (mag > 0.35f) {
+                calibStartMs = now; calibSum[0] = calibSum[1] = calibSum[2] = 0; calibCount = 0;
+                if (dlgCalibBtn != null) dlgCalibBtn.setText("MOVED — KEEP STILL…");
+            } else {
+                calibSum[0] += x; calibSum[1] += y; calibSum[2] += z; calibCount++;
+            }
+            long elapsed = now - calibStartMs;
+            if (dlgProgress != null) dlgProgress.setProgress((int) Math.min(100, elapsed * 100 / CALIB_MS));
+            if (elapsed >= CALIB_MS && calibCount > 20) {
+                gyroBias[0] = (float) (calibSum[0] / calibCount);
+                gyroBias[1] = (float) (calibSum[1] / calibCount);
+                gyroBias[2] = (float) (calibSum[2] / calibCount);
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putFloat("biasX", gyroBias[0]).putFloat("biasY", gyroBias[1]).putFloat("biasZ", gyroBias[2]).apply();
+                calibrating = false;
+                center(); // zero steering against the now-stable phone
+                if (dlgCalibBtn != null) dlgCalibBtn.setText("✓ CALIBRATED — BIAS SAVED");
+                buzz(150);
+            }
+        }
+        if (dlgBiasText != null) dlgBiasText.setText(biasText());
+    }
+
+    // ---------------- sensors ----------------
+    static float[] quatFromRotationVector(float[] v) {
+        float w2 = 1f - (v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+        return new float[]{w2 > 0 ? (float) Math.sqrt(w2) : 0f, v[0], v[1], v[2]};
+    }
+    static float[] qMul(float[] a, float[] b) {
+        return new float[]{
+            a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],
+            a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],
+            a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],
+            a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]};
+    }
+    static float[] qConj(float[] q){ return new float[]{q[0],-q[1],-q[2],-q[3]}; }
+    static float yawZ(float[] q){ return (float) Math.toDegrees(Math.atan2(2*(q[0]*q[3]+q[1]*q[2]), 1-2*(q[2]*q[2]+q[3]*q[3]))); }
+    static float rollX(float[] q){ return (float) Math.toDegrees(Math.atan2(2*(q[0]*q[1]+q[2]*q[3]), 1-2*(q[1]*q[1]+q[2]*q[2]))); }
+    static float wrap180(float a){ while(a>180) a-=360; while(a<-180) a+=360; return a; }
+
+    /** nlerp qRef toward qCur by small alpha (drift guard slew toward zero). */
+    void slewRefTowardCur(float alpha) {
+        if (qRef == null || qCur == null) return;
+        float dot = 0; for (int i = 0; i < 4; i++) dot += qRef[i] * qCur[i];
+        float s = dot < 0 ? -1f : 1f;
+        float n = 0;
+        for (int i = 0; i < 4; i++) { qRef[i] += alpha * (s * qCur[i] - qRef[i]); n += qRef[i] * qRef[i]; }
+        n = (float) Math.sqrt(n); if (n > 1e-9) for (int i = 0; i < 4; i++) qRef[i] /= n;
+    }
+
+    @Override public void onSensorChanged(SensorEvent e) {
+        if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) {
+            onGyroSample(e.values[0], e.values[1], e.values[2]);
+            return;
+        }
+        float[] q = quatFromRotationVector(e.values);
+        float a;
+        long now = SystemClock.elapsedRealtime();
+        synchronized (this) {
+            qCur = q;
+            if (qRef == null) qRef = q.clone();
+            // drift guard: phone genuinely still for a while -> creep the reference to current pose
+            boolean still = gyroMagSmooth < stillThreshold;
+            if (still) { if (stillSinceMs < 0) stillSinceMs = now; } else stillSinceMs = -1;
+            if (driftGuard && !calibrating && still && stillSinceMs > 0 && now - stillSinceMs > STILL_HOLD_MS) {
+                slewRefTowardCur(0.008f);
+            }
+            float raw = wrap180(wheelMode ? yawZ(qMul(q, qConj(qRef))) : rollX(qMul(q, qConj(qRef))));
+            // spike rejection: magnetic/fusion jumps show as huge one-sample leaps; hold last good angle.
+            float jump = Math.abs(wrap180(raw - lastRawDeg));
+            if (jump > 45f && spikeStreak < 10) {
+                spikeStreak++;
+                a = angleDeg;
+            } else {
+                spikeStreak = 0;
+                lastRawDeg = raw;
+                float stepped = angleDeg + SMOOTH * (raw - angleDeg);
+                float delta = Math.max(-3f, Math.min(3f, stepped - angleDeg)); // max slew per sample
+                angleDeg += delta;
+                a = angleDeg;
+            }
+        }
+        wheelView.setAngle(a);
+        steerReadout.setText(String.format(Locale.US, "%+.1f°", a));
+        steerReadout.setTextColor(Math.abs(a) > 40 ? 0xFFEF4444 : 0xFF34D399);
+        if (now - lastUiMs > 250) {
+            lastUiMs = now;
+            linkStatus.setText(streaming
+                    ? (linkOk ? "● LINK " : "○ LINK ") + transport + " " + packetsSent
+                    : "[paused]");
+            linkStatus.setTextColor(linkOk && streaming ? 0xFF34D399 : 0xFFEF4444);
+        }
+    }
+    @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
+
+    // ---------------- transport ----------------
+    String buildJson() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("v", 2);
+            float a; synchronized (this) { a = angleDeg; }
+            o.put("steer", (double) a);
+            o.put("thr", (double) throttle);
+            o.put("brk", (double) brake);
+            JSONObject b = new JSONObject();
+            for (Map.Entry<String, Boolean> en : new HashMap<>(btn).entrySet()) b.put(en.getKey(), en.getValue() ? 1 : 0);
+            o.put("btn", b);
+            return o.toString() + "\n";
+        } catch (Exception ex) { return null; }
+    }
+
+    void startSender() {
+        sendThread = new Thread(() -> {
+            Socket tcp = null; OutputStream tcpOut = null; DatagramSocket udp = null;
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    if (!streaming) { linkOk = false; Thread.sleep(SEND_MS); continue; }
+                    String msg = buildJson();
+                    if (msg == null) continue;
+                    byte[] data = msg.getBytes("UTF-8");
+                    if (targetIp.startsWith("127.")) {
+                        transport = "TCP";
+                        if (tcp == null || tcp.isClosed()) {
+                            tcp = new Socket(InetAddress.getByName(targetIp), PC_PORT);
+                            tcp.setTcpNoDelay(true); tcpOut = tcp.getOutputStream();
+                        }
+                        tcpOut.write(data); tcpOut.flush();
+                    } else {
+                        transport = "UDP";
+                        if (udp == null) udp = new DatagramSocket();
+                        udp.send(new DatagramPacket(data, data.length, InetAddress.getByName(targetIp), PC_PORT));
+                    }
+                    linkOk = true; packetsSent++;
+                    Thread.sleep(SEND_MS); // pace to ~60 Hz (was missing on success path)
+                } catch (Exception ex) {
+                    linkOk = false;
+                    Log.e("GyroWheel", "send failed, reconnecting", ex);
+                    try { if (tcp != null) tcp.close(); } catch (Exception ignored) {}
+                    tcp = null; tcpOut = null;
+                    try { Thread.sleep(300); } catch (Exception ignored) {}
+                }
+            }
+        });
+        sendThread.setDaemon(true); sendThread.start();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // GAME_ROTATION_VECTOR (gyro+accel, NO magnetometer): steadier indoors/on tables.
+        // TYPE_ROTATION_VECTOR's magnetic yaw jumps around metal/furniture; only fall back to it if needed.
+        Sensor rv = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+        if (rv == null) rv = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if (rv != null) sensorManager.registerListener(this, rv, SensorManager.SENSOR_DELAY_GAME);
+        else steerReadout.setText("NO SENSOR");
+        Sensor gyro = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        if (gyro != null) sensorManager.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME);
+    }
+    @Override protected void onPause() {
+        super.onPause();
+        sensorManager.unregisterListener(this);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putFloat("thr", throttle).putFloat("brk", brake).apply();
+    }
+}
