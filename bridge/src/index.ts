@@ -125,8 +125,8 @@ const udpServer: any = await Bun.udpSocket({
       if (addr !== "127.0.0.1" && addr !== lastPhoneIp) { lastPhoneIp = addr; eventLog(`[udp] phone detected at ${addr}`); }
       ingest(new TextDecoder().decode(buf));
       const now = performance.now();
-      if (now - lastUdpReply > 900) { lastUdpReply = now; try { _sock.send(`HELLO ${output.name.toUpperCase()}\n`, port, addr); } catch {} }
-      if (pktCount % 3 === 0 && raw.ts !== undefined) { try { _sock.send(`PONG ${raw.ts}\n`, port, addr); } catch {} }
+      if (now - lastUdpReply > 900) { lastUdpReply = now; try { _sock.send(`HELLO ${output.name.toUpperCase()}\n`, port, addr); } catch (e: any) { console.log("[udp] HELLO reply failed:", e.message); } }
+      if (pktCount % 3 === 0 && raw.ts !== undefined) { try { _sock.send(`PONG ${raw.ts}\n`, port, addr); } catch (e: any) { console.log("[udp] PONG reply failed:", e.message); } }
     },
     error(_s: any, e: Error) { console.log("[udp] error", e.message); },
   },

@@ -170,7 +170,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         });
         wheelView.setOnTouchListener((v, e) -> {
             if (steerMode != 2) return false; // touch steering only in TOUCH mode
-            float cx = v.getWidth() / 2f, cy = v.getHeight() * 1.02f; // match SteeringView sunk center
+            float cx = v.getWidth() / 2f, cy = v.getHeight() * 0.88f; // match SteeringView sunk center
             int idx = e.getActionIndex();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -625,6 +625,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (p.length > 1) bridgeMode = p[1];
             lastBridgeMsgMs = SystemClock.elapsedRealtime();
         } else if (line.startsWith("PONG")) {
+            lastBridgeMsgMs = SystemClock.elapsedRealtime(); // PONGs prove bridge liveness too
             try {
                 long sentAt = Long.parseLong(line.substring(4).trim());
                 float sample = SystemClock.elapsedRealtime() - sentAt;
