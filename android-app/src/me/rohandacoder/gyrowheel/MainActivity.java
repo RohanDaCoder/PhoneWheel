@@ -55,7 +55,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     SensorManager sensorManager;
     float[] qRef = null, qCur = null;
     float angleDeg = 0f;
-    boolean wheelMode = true;
+    boolean wheelMode = true; // legacy pref mirror
+    int steerMode = 0; // 0=WHEEL (gyro yaw) 1=TILT (gyro roll inverted) 2=TOUCH (drag wheel)
+    volatile float touchAngleDeg = 0f;
+    boolean touchActive = false;
+    int touchPointerId = -1;
+    float touchStartPointerDeg = 0f, touchStartSteer = 0f;
     boolean streaming = true;
     String targetIp = "127.0.0.1";
     volatile float throttle = 0f, brake = 0f;
@@ -102,6 +107,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
         targetIp = p.getString("ip", "127.0.0.1");
         wheelMode = p.getBoolean("wheelMode", true);
+        steerMode = p.getInt("modeIdx", wheelMode ? 0 : 1);
         streaming = p.getBoolean("streaming", true);
         throttle = p.getFloat("thr", 0f); brake = p.getFloat("brk", 0f);
         driftGuard = p.getBoolean("driftGuard", true);
@@ -143,13 +149,41 @@ public class MainActivity extends Activity implements SensorEventListener {
         bindMomentary(R.id.btnHandbrake, "hb");
 
         Button modeBtn = findViewById(R.id.btnMode);
-        modeBtn.setText(wheelMode ? "MODE: WHEEL" : "MODE: TILT");
+        modeBtn.setText(modeLabel());
         modeBtn.setOnClickListener(v -> {
             tap(v);
-            wheelMode = !wheelMode;
-            modeBtn.setText(wheelMode ? "MODE: WHEEL" : "MODE: TILT");
-            p.edit().putBoolean("wheelMode", wheelMode).apply();
+            steerMode = (steerMode + 1) % 3;
+            wheelMode = steerMode == 0;
+            modeBtn.setText(modeLabel());
+            p.edit().putInt("modeIdx", steerMode).putBoolean("wheelMode", wheelMode).apply();
             center();
+        });
+        wheelView.setOnTouchListener((v, e) -> {
+            if (steerMode != 2) return false; // touch steering only in TOUCH mode
+            float cx = v.getWidth() / 2f, cy = v.getHeight() / 2f;
+            int idx = e.getActionIndex();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    touchActive = true;
+                    touchPointerId = e.getPointerId(idx);
+                    touchStartPointerDeg = (float) Math.toDegrees(Math.atan2(e.getY(idx) - cy, e.getX(idx) - cx));
+                    touchStartSteer = touchAngleDeg;
+                    tap(v);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    for (int i = 0; i < e.getPointerCount(); i++) {
+                        if (e.getPointerId(i) != touchPointerId) continue;
+                        float cur = (float) Math.toDegrees(Math.atan2(e.getY(i) - cy, e.getX(i) - cx));
+                        float delta = wrap180(cur - touchStartPointerDeg);
+                        touchAngleDeg = Math.max(-50f, Math.min(50f, touchStartSteer + delta));
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    touchActive = false; touchPointerId = -1;
+                    return true;
+            }
+            return false;
         });
 
         Button streamBtn = findViewById(R.id.btnStream);
@@ -275,8 +309,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         });
     }
 
+    String modeLabel() { return steerMode == 0 ? "MODE: WHEEL" : steerMode == 1 ? "MODE: TILT" : "MODE: TOUCH"; }
+
     void center() {
         synchronized (this) { if (qCur != null) qRef = qCur.clone(); angleDeg = 0f; lastRawDeg = 0f; spikeStreak = 0; }
+        touchAngleDeg = 0f;
     }
 
     // ---------------- settings + calibration ----------------
@@ -430,7 +467,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (driftGuard && !calibrating && still && stillSinceMs > 0 && now - stillSinceMs > STILL_HOLD_MS) {
                 slewRefTowardCur(0.008f);
             }
-            float raw = wrap180(wheelMode ? yawZ(qMul(q, qConj(qRef))) : -rollX(qMul(q, qConj(qRef)))); // tilt inverted per user preference
+            float raw = wrap180(steerMode == 0 ? yawZ(qMul(q, qConj(qRef))) : -rollX(qMul(q, qConj(qRef)))); // tilt inverted per user preference
             // spike rejection: magnetic/fusion jumps show as huge one-sample leaps; hold last good angle.
             float jump = Math.abs(wrap180(raw - lastRawDeg));
             if (jump > 45f && spikeStreak < 10) {
@@ -445,9 +482,15 @@ public class MainActivity extends Activity implements SensorEventListener {
                 a = angleDeg;
             }
         }
-        wheelView.setAngle(a);
-        steerReadout.setText(String.format(Locale.US, "%+.1f°", a));
-        steerReadout.setTextColor(Math.abs(a) > 40 ? 0xFFEF4444 : 0xFF34D399);
+        // TOUCH mode: display/send the finger angle; spring back to center when released
+        float disp;
+        if (steerMode == 2) {
+            if (!touchActive) { touchAngleDeg *= 0.82f; if (Math.abs(touchAngleDeg) < 0.05f) touchAngleDeg = 0f; }
+            disp = touchAngleDeg;
+        } else disp = a;
+        wheelView.setAngle(disp);
+        steerReadout.setText(String.format(Locale.US, "%+.1f°", disp));
+        steerReadout.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
         if (now - lastUiMs > 250) {
             lastUiMs = now;
             // status tiers: PAUSED > LIVE (fresh bridge heartbeat) > CONNECTING/SENT > NO LINK
@@ -479,7 +522,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         try {
             JSONObject o = new JSONObject();
             o.put("v", 2);
-            float a; synchronized (this) { a = angleDeg; }
+            float a; synchronized (this) { a = steerMode == 2 ? touchAngleDeg : angleDeg; }
             o.put("steer", (double) a);
             o.put("thr", (double) throttle);
             o.put("brk", (double) brake);
