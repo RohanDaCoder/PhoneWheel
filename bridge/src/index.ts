@@ -76,13 +76,13 @@ const output: Output = makeOutput();
 console.log(`[bridge] output=${output.name} gamePort=${PORT} dashboard=http://localhost:${HTTP_PORT}`);
 
 // ---------------- phone listeners ----------------
-let tcpClient: any = null;
+const tcpClients = new Set<any>();
 let lastUdpReply = 0;
 const tcpServer = Bun.listen({
   hostname: "127.0.0.1",
   port: PORT,
   socket: {
-    open(sock: any) { eventLog(`[tcp] phone connected ${sock.remoteAddress}:${sock.remotePort}`); sock.data = Buffer.alloc(0); tcpClient = sock; try { sock.write(`HELLO ${output.name.toUpperCase()}\n`); } catch {} },
+    open(sock: any) { eventLog(`[tcp] phone connected ${sock.remoteAddress}:${sock.remotePort}`); sock.data = Buffer.alloc(0); tcpClients.add(sock); try { sock.write(`HELLO ${output.name.toUpperCase()}\n`); } catch {} },
     data(sock: any, data: Uint8Array) {
       lastTransport = "tcp/adb";
       sock.data = Buffer.concat([sock.data, Buffer.from(data)]);
@@ -93,7 +93,7 @@ const tcpServer = Bun.listen({
         ingest(line);
       }
     },
-    close(sock: any) { if (tcpClient === sock) tcpClient = null; eventLog("[tcp] phone disconnected"); },
+    close(sock: any) { tcpClients.delete(sock); eventLog("[tcp] phone disconnected"); },
     error(_s: any, e: Error) { console.log("[tcp] error", e.message); },
   },
 });
@@ -230,7 +230,7 @@ if (process.stdin.isTTY) {
 // ---------------- apply loop (10ms) ----------------
 let hbFrame = 0;
 setInterval(() => {
-  if (++hbFrame % 50 === 0 && tcpClient) { try { tcpClient.write(`HB ${output.name.toUpperCase()}\n`); } catch { tcpClient = null; } }
+  if (++hbFrame % 50 === 0) for (const c of [...tcpClients]) { try { c.write(`HB ${output.name.toUpperCase()}\n`); } catch { tcpClients.delete(c); } }
   if (IS_TTY && hbFrame % 10 === 0) process.stdout.write(`\r\x1b[K${statusLine()}`);
   const s = canonical();
   try { output.apply(s); } catch (e: any) { eventLog(`[output] ${e.message}`); }
