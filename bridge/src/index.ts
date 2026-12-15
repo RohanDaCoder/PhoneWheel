@@ -28,9 +28,10 @@ let centerOffset = 0;
 let smoothedNorm = 0;
 const clients = new Set<any>();
 
+let pktCount = 0;
 function ingest(text: string) {
   const s = parsePhoneMessage(text);
-  if (s) { raw = s; lastSeen = performance.now(); }
+  if (s) { raw = s; lastSeen = performance.now(); pktCount++; }
 }
 
 function canonical(): CanonicalState {
@@ -81,7 +82,7 @@ const tcpServer = Bun.listen({
   hostname: "127.0.0.1",
   port: PORT,
   socket: {
-    open(sock: any) { console.log(`[tcp] phone connected ${sock.remoteAddress}:${sock.remotePort}`); sock.data = Buffer.alloc(0); tcpClient = sock; try { sock.write(`HELLO ${output.name.toUpperCase()}\n`); } catch {} },
+    open(sock: any) { eventLog(`[tcp] phone connected ${sock.remoteAddress}:${sock.remotePort}`); sock.data = Buffer.alloc(0); tcpClient = sock; try { sock.write(`HELLO ${output.name.toUpperCase()}\n`); } catch {} },
     data(sock: any, data: Uint8Array) {
       lastTransport = "tcp/adb";
       sock.data = Buffer.concat([sock.data, Buffer.from(data)]);
@@ -92,7 +93,7 @@ const tcpServer = Bun.listen({
         ingest(line);
       }
     },
-    close(sock: any) { if (tcpClient === sock) tcpClient = null; console.log("[tcp] phone disconnected"); },
+    close(sock: any) { if (tcpClient === sock) tcpClient = null; eventLog("[tcp] phone disconnected"); },
     error(_s: any, e: Error) { console.log("[tcp] error", e.message); },
   },
 });
@@ -192,10 +193,37 @@ function snapshot() {
   return { ...c, output: output.name, transport: lastTransport, config: { steer: cfg.steer } };
 }
 
+// ---------------- live single-line status (TTY console only) ----------------
+const IS_TTY = !!process.stdout.isTTY;
+function bar(v: number, w: number): string {
+  const n = Math.round(Math.max(0, Math.min(1, v)) * w);
+  return "█".repeat(n) + "░".repeat(w - n);
+}
+function steerBar(norm: number, w: number): string {
+  const chars = Array(w).fill("─");
+  chars[Math.floor(w / 2)] = "┼";
+  const pos = Math.round(((Math.max(-1, Math.min(1, norm)) + 1) / 2) * (w - 1));
+  chars[pos] = "●";
+  return chars.join("");
+}
+function statusLine(): string {
+  const s = canonical();
+  const cols = process.stdout.columns || 110;
+  const sw = cols >= 115 ? 21 : 15;
+  const pw = cols >= 115 ? 10 : 8;
+  const btns = Object.entries(s.btn).filter(([, v]) => v).map(([k]) => k).join(" ") || "-";
+  const deg = `${s.rawSteerDeg >= 0 ? "+" : ""}${s.rawSteerDeg.toFixed(1)}°`;
+  return `\x1b[36m[BRIDGE]\x1b[0m ${s.connected ? "\x1b[32mLINK●\x1b[0m" : "\x1b[31mLINK○\x1b[0m"} ${output.name.toUpperCase()} STEER ${steerBar(s.steerNorm, sw)} ${deg}  THR \x1b[32m${bar(s.throttle, pw)}\x1b[0m ${String(Math.round(s.throttle * 100)).padStart(3)}%  BRK \x1b[31m${bar(s.brake, pw)}\x1b[0m ${String(Math.round(s.brake * 100)).padStart(3)}%  [${btns}] pkt=${pktCount}`;
+}
+function eventLog(msg: string) {
+  if (IS_TTY) process.stdout.write(`\r\x1b[K${msg}\n\r\x1b[K${statusLine()}`);
+  else console.log(msg);
+}
+
 // center on Enter in terminal too
 if (process.stdin.isTTY) {
   process.stdin.on("data", (d: any) => {
-    if (String(d).includes("\n")) { centerOffset = raw.steer; console.log(`[bridge] centered offset=${centerOffset.toFixed(1)}`); }
+    if (String(d).includes("\n")) { centerOffset = raw.steer; eventLog(`[bridge] centered offset=${centerOffset.toFixed(1)}`); }
   });
 }
 
@@ -203,8 +231,9 @@ if (process.stdin.isTTY) {
 let hbFrame = 0;
 setInterval(() => {
   if (++hbFrame % 50 === 0 && tcpClient) { try { tcpClient.write(`HB ${output.name.toUpperCase()}\n`); } catch { tcpClient = null; } }
+  if (IS_TTY && hbFrame % 10 === 0) process.stdout.write(`\r\x1b[K${statusLine()}`);
   const s = canonical();
-  try { output.apply(s); } catch (e: any) { console.error("[output]", e.message); }
+  try { output.apply(s); } catch (e: any) { eventLog(`[output] ${e.message}`); }
   if (clients.size && Math.random() < 0.5) {
     const msg = JSON.stringify(snapshot());
     for (const ws of clients) { try { ws.send(msg); } catch { clients.delete(ws); } }
@@ -213,7 +242,8 @@ setInterval(() => {
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
-    console.log("\n[bridge] shutting down, releasing controls");
+    if (IS_TTY) process.stdout.write("\r\x1b[K");
+    console.log("[bridge] shutting down, releasing controls");
     try { output.release(); } catch {}
     try { tcpServer.stop(); } catch {}
     try { udpServer.close(); } catch {}
