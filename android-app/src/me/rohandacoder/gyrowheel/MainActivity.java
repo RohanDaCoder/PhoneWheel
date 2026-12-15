@@ -92,7 +92,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     ProgressBar dlgProgress;
     Button dlgCalibBtn;
 
-    TextView steerReadout, linkStatus;
+    TextView steerReadout, linkStatus, centerAngle;
     SteeringView wheelView;
     Button indLBtn, indRBtn, hazardBtn;
     EditText ipEdit;
@@ -117,6 +117,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         steerReadout = findViewById(R.id.steerReadout);
         linkStatus = findViewById(R.id.linkStatus);
+        centerAngle = findViewById(R.id.centerAngle);
         wheelView = findViewById(R.id.wheelView);
         indLBtn = findViewById(R.id.btnIndL);
         indRBtn = findViewById(R.id.btnIndR);
@@ -491,6 +492,10 @@ public class MainActivity extends Activity implements SensorEventListener {
         wheelView.setAngle(disp);
         steerReadout.setText(String.format(Locale.US, "%+.1f°", disp));
         steerReadout.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
+        if (centerAngle != null) {
+            centerAngle.setText(String.format(Locale.US, "%+.1f°", disp));
+            centerAngle.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
+        }
         if (now - lastUiMs > 250) {
             lastUiMs = now;
             // status tiers: PAUSED > LIVE (fresh bridge heartbeat) > CONNECTING/SENT > NO LINK

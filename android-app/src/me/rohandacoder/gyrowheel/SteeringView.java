@@ -37,16 +37,17 @@ public class SteeringView extends View {
         setMeasuredDimension(w, h);
     }
     static int take(int mode, int size, int min) {
+        if (mode == MeasureSpec.EXACTLY) return size; // respect weighted allocation (avoid clipping)
         return mode == MeasureSpec.UNSPECIFIED ? min : Math.max(min, size);
     }
 
     @Override protected void onDraw(Canvas cv) {
         super.onDraw(cv);
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
-        float r = Math.min(getWidth(), getHeight()) * 0.42f;
+        float r = Math.min(getWidth(), getHeight()) * 0.38f;
         for (int d = -50; d <= 50; d += 10) {
             double rad = Math.toRadians(-90 + d);
-            float r1 = r + 16, r2 = r + (d % 30 == 0 ? 34 : 24);
+            float r1 = r + 10, r2 = r + (d % 30 == 0 ? 24 : 17);
             tick.setStrokeWidth(d % 30 == 0 ? 5 : 3);
             cv.drawLine(cx + (float) (Math.cos(rad) * r1), cy + (float) (Math.sin(rad) * r1),
                         cx + (float) (Math.cos(rad) * r2), cy + (float) (Math.sin(rad) * r2), tick);

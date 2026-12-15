@@ -19,18 +19,30 @@
             <Button android:id="@+id/btnIndR" style="@style/RowButton" android:text=""
                 android:drawableStart="@drawable/ic_indicator_right" android:contentDescription="Right indicator" />
         </LinearLayout>
-        <Button android:id="@+id/btnLights" style="@style/TruckButton" android:text="LIGHTS"
-            android:drawableStart="@drawable/ic_light" android:contentDescription="Lights" />
-        <Button android:id="@+id/btnDipper" style="@style/TruckButton" android:text="DIPPER"
-            android:drawableStart="@drawable/ic_dip" android:contentDescription="Dipper high beam" />
-        <Button android:id="@+id/btnHorn" style="@style/TruckButton" android:text="HORN"
-            android:drawableStart="@drawable/ic_horn" android:contentDescription="Horn, hold" />
-        <Button android:id="@+id/btnWiper" style="@style/TruckButton" android:text="WIPER"
-            android:drawableStart="@drawable/ic_wiper" android:contentDescription="Wiper" />
-        <Button android:id="@+id/btnMap" style="@style/TruckButton" android:text="MAP"
-            android:drawableStart="@drawable/ic_map" android:contentDescription="Map" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:orientation="horizontal"
+            android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <Button android:id="@+id/btnLights" style="@style/RowButton" android:text="LIGHT" android:textSize="11sp"
+                android:drawableStart="@drawable/ic_light" android:contentDescription="Lights, double-click for high beam latch" />
+            <Button android:id="@+id/btnDipper" style="@style/RowButton" android:text="DIP" android:textSize="11sp"
+                android:drawableStart="@drawable/ic_dip" android:contentDescription="Dipper flash, hold" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:orientation="horizontal"
+            android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <Button android:id="@+id/btnHorn" style="@style/RowButton" android:text="HORN" android:textSize="11sp"
+                android:drawableStart="@drawable/ic_horn" android:contentDescription="Horn, hold" />
+            <Button android:id="@+id/btnWiper" style="@style/RowButton" android:text="WIPER" android:textSize="11sp"
+                android:drawableStart="@drawable/ic_wiper" android:contentDescription="Wiper" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal"
+            android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <Button android:id="@+id/btnMap" style="@style/RowButton" android:text="MAP" android:textSize="11sp"
+                android:drawableStart="@drawable/ic_map" android:contentDescription="Map" />
+        </LinearLayout>
 
-        <TextView style="@style/PanelTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="GYRO WHEEL v2" />
+        <me.rohandacoder.gyrowheel.SteeringView android:id="@+id/wheelView"
+            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:layout_marginBottom="6dp"
+            android:contentDescription="Steering wheel, drag to steer in TOUCH mode" />
     </LinearLayout>
 
     <!-- ===== CENTER: steering ===== -->
@@ -50,8 +62,14 @@
                 android:gravity="end" android:text="+0.0°" android:textColor="@color/accent" android:textSize="21sp" android:textStyle="bold" android:fontFamily="monospace" />
         </LinearLayout>
 
-        <me.rohandacoder.gyrowheel.SteeringView android:id="@+id/wheelView"
-            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+        <TextView android:id="@+id/centerAngle" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:text="+0.0°" android:textColor="@color/accent" android:textSize="46sp" android:textStyle="bold" android:fontFamily="monospace" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:paddingTop="4dp" android:paddingBottom="8dp"
+            android:text="WHEEL · TILT · TOUCH — drag the wheel bottom-left in TOUCH mode"
+            android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp">
             <Button android:id="@+id/btnCenter" style="@style/RowButton" android:text="◎ CENTER"
@@ -96,16 +114,16 @@
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="68dp" android:orientation="horizontal"
             android:layout_marginStart="9dp" android:layout_marginEnd="9dp" android:layout_marginTop="4dp" android:layout_marginBottom="9dp">
-            <Button android:id="@+id/btnThrottle" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                android:background="@drawable/bg_btn_primary" android:text="THROTTLE"
-                android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.02"
-                android:drawableTop="@drawable/ic_chevron_up" android:drawableTint="#FFFFFF" android:drawablePadding="1dp"
-                android:gravity="center" android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Throttle, hold to accelerate" />
-            <Button android:id="@+id/btnBrake" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp"
+            <Button android:id="@+id/btnBrake" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                 android:background="@drawable/bg_btn_danger" android:text="BRAKE"
                 android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.02"
                 android:drawableTop="@drawable/ic_chevron_down" android:drawableTint="#FFFFFF" android:drawablePadding="1dp"
                 android:gravity="center" android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Brake, hold to brake" />
+            <Button android:id="@+id/btnThrottle" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp"
+                android:background="@drawable/bg_btn_primary" android:text="THROTTLE"
+                android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.02"
+                android:drawableTop="@drawable/ic_chevron_up" android:drawableTint="#FFFFFF" android:drawablePadding="1dp"
+                android:gravity="center" android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Throttle, hold to accelerate" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
