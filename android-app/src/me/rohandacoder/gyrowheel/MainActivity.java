@@ -74,6 +74,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     volatile long lastBridgeMsgMs = 0;
     volatile String bridgeMode = "-";
     volatile float rttEmaMs = 0f;
+    volatile boolean flushRequested = false;
     boolean udpReaderStarted = false;
     boolean manualIp = false;
     TextView autoStatus;
@@ -202,6 +203,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             streaming = !streaming;
             streamBtn.setSelected(streaming);
             p.edit().putBoolean("streaming", streaming).apply();
+            if (!streaming) flushRequested = true; // sender thread: send flush, close sockets, drop queue
         });
 
         findViewById(R.id.btnCenter).setOnClickListener(v -> { tap(v); center(); });
@@ -670,7 +672,24 @@ public class MainActivity extends Activity implements SensorEventListener {
             Socket tcp = null; OutputStream tcpOut = null; DatagramSocket udp = null;
             while (!Thread.currentThread().isInterrupted()) {
                 try {
-                    if (!streaming) { linkOk = false; Thread.sleep(SEND_MS); continue; }
+                    if (!streaming) {
+                        linkOk = false; tcpUp = false;
+                        if (flushRequested) {
+                            flushRequested = false;
+                            // best-effort flush marker, then close sockets to drop queued/OS-buffered packets
+                            try {
+                                String fm = "{\"v\":2,\"ctrl\":\"flush\",\"ts\":" + SystemClock.elapsedRealtime() + "}\n";
+                                byte[] fd = fm.getBytes("UTF-8");
+                                if (tcpOut != null && tcp != null && !tcp.isClosed()) { tcpOut.write(fd); tcpOut.flush(); }
+                                else if (udp != null) udp.send(new DatagramPacket(fd, fd.length, InetAddress.getByName(targetIp), PC_PORT));
+                            } catch (Exception ignored) {}
+                            try { if (tcp != null) tcp.close(); } catch (Exception ignored) {}
+                            try { if (udp != null) udp.close(); } catch (Exception ignored) {}
+                            tcp = null; tcpOut = null; udp = null;
+                            lastBridgeMsgMs = 0;
+                        }
+                        Thread.sleep(SEND_MS); continue;
+                    }
                     String msg = buildJson();
                     if (msg == null) continue;
                     byte[] data = msg.getBytes("UTF-8");

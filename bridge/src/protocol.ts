@@ -5,6 +5,7 @@ export interface RawState {
   btn: Record<string, boolean>;
   ts?: number;     // phone elapsedRealtime ms when sent (for RTT echo)
   rtt?: number;    // phone-measured round-trip ms (last PONG)
+  flush?: boolean; // phone disabled stream: drop queue, zero output, ignore older packets
 }
 
 export interface CanonicalState {
@@ -38,6 +39,7 @@ export function parsePhoneMessage(text: string): RawState | null {
   }
   try {
     const o = JSON.parse(text);
+    if (o && o.ctrl === "flush") return { ...emptyRaw(), flush: true, ts: Number.isFinite(o.ts) ? Number(o.ts) : undefined };
     const raw = emptyRaw();
     raw.steer = Number(o.steer ?? 0) || 0;
     raw.thr = clamp01(Number(o.thr ?? 0));

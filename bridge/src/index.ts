@@ -29,13 +29,25 @@ let smoothedNorm = 0;
 const clients = new Set<any>();
 
 let pktCount = 0;
+let lastTs = -1;
 function ingest(text: string) {
   const s = parsePhoneMessage(text);
-  if (s) {
-    raw = s; lastSeen = performance.now(); pktCount++;
-    // apply immediately on ingest (not next 10ms loop tick) to cut pipeline latency
+  if (!s) return;
+  if (s.flush) {
+    // stream disabled on phone: drop queue, zero output now, ignore anything older than flush ts
+    if (s.ts !== undefined) lastTs = s.ts;
+    raw = emptyRaw(); lastSeen = 0;
     try { output.apply(canonical()); } catch (e: any) { eventLog(`[output] ${e.message}`); }
+    eventLog("[bridge] stream flush — queue dropped, output zeroed");
+    return;
   }
+  if (s.ts !== undefined) {
+    if (s.ts < lastTs) return; // stale/queued packet from before flush — drop
+    lastTs = s.ts;
+  }
+  raw = s; lastSeen = performance.now(); pktCount++;
+  // apply immediately on ingest (not next 10ms loop tick) to cut pipeline latency
+  try { output.apply(canonical()); } catch (e: any) { eventLog(`[output] ${e.message}`); }
 }
 
 function canonical(): CanonicalState {
