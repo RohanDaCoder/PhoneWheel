@@ -27,6 +27,10 @@
         android:text="Auto drift guard — slowly re-zero while phone is perfectly still"
         android:textColor="@color/text_primary" android:textSize="13sp" />
 
+    <Switch android:id="@+id/switchTiltInvert" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:text="Invert tilt steering (TILT mode direction)"
+        android:textColor="@color/text_primary" android:textSize="13sp" />
+
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp"
         android:text="STILLNESS THRESHOLD" android:textColor="@color/text_secondary" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">

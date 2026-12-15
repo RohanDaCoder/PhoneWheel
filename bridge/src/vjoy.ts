@@ -60,7 +60,7 @@ export class VJoyOutput {
 
   release() {
     try {
-      const c: CanonicalState = { steerNorm: 0, throttle: 0, brake: 0, btn: {}, rawSteerDeg: 0, connected: false };
+      const c: CanonicalState = { steerNorm: 0, throttle: 0, brake: 0, btn: {}, rawSteerDeg: 0, connected: false, rtt: 0 };
       this.apply(c);
       this.syms.RelinquishVJD?.(this.dev);
     } catch { /* already gone */ }

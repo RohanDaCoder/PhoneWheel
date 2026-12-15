@@ -3,6 +3,8 @@ export interface RawState {
   thr: number;     // 0..1
   brk: number;     // 0..1
   btn: Record<string, boolean>;
+  ts?: number;     // phone elapsedRealtime ms when sent (for RTT echo)
+  rtt?: number;    // phone-measured round-trip ms (last PONG)
 }
 
 export interface CanonicalState {
@@ -12,6 +14,7 @@ export interface CanonicalState {
   btn: Record<string, boolean>;
   rawSteerDeg: number;
   connected: boolean;
+  rtt: number;       // phone-reported RTT ms (0 = unknown)
 }
 
 export const BUTTON_KEYS = ["hb", "il", "ir", "hz", "horn", "lights", "dip", "gearUp", "gearDn", "cruiseUp", "cruiseDn", "cruise", "eng", "map", "wiper"] as const;
@@ -39,6 +42,8 @@ export function parsePhoneMessage(text: string): RawState | null {
     raw.steer = Number(o.steer ?? 0) || 0;
     raw.thr = clamp01(Number(o.thr ?? 0));
     raw.brk = clamp01(Number(o.brk ?? 0));
+    if (Number.isFinite(o.ts)) raw.ts = Number(o.ts);
+    if (Number.isFinite(o.rtt)) raw.rtt = Math.max(0, Number(o.rtt));
     const b = o.btn ?? {};
     for (const k of BUTTON_KEYS) raw.btn[k] = !!b[k];
     return raw;

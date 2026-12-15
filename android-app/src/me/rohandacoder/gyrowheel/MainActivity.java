@@ -44,8 +44,8 @@ import java.util.Map;
 public class MainActivity extends Activity implements SensorEventListener {
 
     static final int PC_PORT = 42424;
-    static final int SEND_MS = 16;
-    static final float SMOOTH = 0.22f;
+    static final int SEND_MS = 8;
+    static final float SMOOTH = 0.3f;
     float lastRawDeg = 0f;
     int spikeStreak = 0;
     static final String PREFS = "gyrowheel";
@@ -73,6 +73,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     volatile Socket currentTcp = null;
     volatile long lastBridgeMsgMs = 0;
     volatile String bridgeMode = "-";
+    volatile float rttEmaMs = 0f;
     boolean udpReaderStarted = false;
     boolean manualIp = false;
     TextView autoStatus;
@@ -84,6 +85,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     float gyroMagSmooth = 1f;                     // EMA of |(gyro - bias)|
     long stillSinceMs = -1;
     boolean driftGuard = true;
+    boolean tiltInvert = true;
     float stillThreshold = 0.08f;                 // rad/s
     boolean calibrating = false;
     long calibStartMs = 0;
@@ -114,6 +116,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         streaming = p.getBoolean("streaming", true);
         throttle = p.getFloat("thr", 0f); brake = p.getFloat("brk", 0f);
         driftGuard = p.getBoolean("driftGuard", true);
+        tiltInvert = p.getBoolean("tiltInvert", true);
         stillThreshold = p.getFloat("stillThresh", 0.08f);
         gyroBias[0] = p.getFloat("biasX", 0f); gyroBias[1] = p.getFloat("biasY", 0f); gyroBias[2] = p.getFloat("biasZ", 0f);
         for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","map","eng","wiper","gearUp","gearDn","cruiseUp","cruiseDn","cruise"}) btn.put(k, false);
@@ -392,8 +395,10 @@ public class MainActivity extends Activity implements SensorEventListener {
         dlgProgress = root.findViewById(R.id.calibProgress);
         dlgCalibBtn = root.findViewById(R.id.btnCalibrate);
         Switch sw = root.findViewById(R.id.switchDriftGuard);
+        Switch tiltSw = root.findViewById(R.id.switchTiltInvert);
         SeekBar seek = root.findViewById(R.id.seekStill);
         sw.setChecked(driftGuard);
+        tiltSw.setChecked(tiltInvert);
         seek.setProgress(Math.round(stillThreshold * 1000));
         dlgStillValue.setText(String.format(Locale.US, "%.2f rad/s", stillThreshold));
         dlgBiasText.setText(biasText());
@@ -402,6 +407,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         sw.setOnCheckedChangeListener((b, on) -> {
             driftGuard = on;
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("driftGuard", on).apply();
+        });
+        tiltSw.setOnCheckedChangeListener((b, on) -> {
+            tiltInvert = on;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("tiltInvert", on).apply();
+            center(); // re-zero so flipping direction doesn't jump
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
@@ -427,7 +437,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             targetIp = "127.0.0.1"; manualIp = false; throttle = brake = 0f;
             if (autoStatus != null) autoStatus.setText("AUTO · searching…");
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
-            sw.setChecked(true); seek.setProgress(80);
+            sw.setChecked(true); tiltSw.setChecked(true); tiltInvert = true; seek.setProgress(80);
             throttle = brake = 0f;
             ipEdit.setText(targetIp);
             if (dlgBiasText != null) dlgBiasText.setText(biasText());
@@ -531,7 +541,8 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (driftGuard && !calibrating && still && stillSinceMs > 0 && now - stillSinceMs > STILL_HOLD_MS) {
                 slewRefTowardCur(0.008f);
             }
-            float raw = wrap180(steerMode == 0 ? yawZ(qMul(q, qConj(qRef))) : -rollX(qMul(q, qConj(qRef)))); // tilt inverted per user preference
+            float roll = rollX(qMul(q, qConj(qRef)));
+            float raw = wrap180(steerMode == 0 ? yawZ(qMul(q, qConj(qRef))) : (tiltInvert ? -roll : roll));
             // spike rejection: magnetic/fusion jumps show as huge one-sample leaps; hold last good angle.
             float jump = Math.abs(wrap180(raw - lastRawDeg));
             if (jump > 45f && spikeStreak < 10) {
@@ -568,7 +579,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             } else {
                 long age = lastBridgeMsgMs > 0 ? now - lastBridgeMsgMs : Long.MAX_VALUE;
                 if (age < 2000) {
-                    linkStatus.setText("● LIVE " + bridgeMode + " " + packetsSent);
+                    linkStatus.setText("● LIVE " + bridgeMode + " " + (rttEmaMs > 0 ? Math.round(rttEmaMs) + "ms" : packetsSent));
                     linkStatus.setTextColor(0xFF34D399);
                 } else if (tcpUp) {
                     linkStatus.setText("◌ TCP · NO HB");
@@ -594,6 +605,8 @@ public class MainActivity extends Activity implements SensorEventListener {
             o.put("steer", (double) a);
             o.put("thr", (double) throttle);
             o.put("brk", (double) brake);
+            o.put("ts", SystemClock.elapsedRealtime());
+            o.put("rtt", Math.round(rttEmaMs));
             JSONObject b = new JSONObject();
             for (Map.Entry<String, Boolean> en : new HashMap<>(btn).entrySet()) b.put(en.getKey(), en.getValue() ? 1 : 0);
             o.put("btn", b);
@@ -609,6 +622,12 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (p.length > 1 && !p[1].equals(bridgeMode)) Log.e("GyroWheel", "bridge msg: " + line);
             if (p.length > 1) bridgeMode = p[1];
             lastBridgeMsgMs = SystemClock.elapsedRealtime();
+        } else if (line.startsWith("PONG")) {
+            try {
+                long sentAt = Long.parseLong(line.substring(4).trim());
+                float sample = SystemClock.elapsedRealtime() - sentAt;
+                if (sample >= 0 && sample < 5000) rttEmaMs = rttEmaMs == 0 ? sample : rttEmaMs * 0.8f + sample * 0.2f;
+            } catch (Exception ignored) {}
         }
     }
     void startTcpReader(Socket s) {
@@ -693,10 +712,10 @@ public class MainActivity extends Activity implements SensorEventListener {
         // TYPE_ROTATION_VECTOR's magnetic yaw jumps around metal/furniture; only fall back to it if needed.
         Sensor rv = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
         if (rv == null) rv = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-        if (rv != null) sensorManager.registerListener(this, rv, SensorManager.SENSOR_DELAY_GAME);
+        if (rv != null) sensorManager.registerListener(this, rv, SensorManager.SENSOR_DELAY_FASTEST);
         else steerReadout.setText("NO SENSOR");
         Sensor gyro = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
-        if (gyro != null) sensorManager.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME);
+        if (gyro != null) sensorManager.registerListener(this, gyro, SensorManager.SENSOR_DELAY_FASTEST);
     }
     @Override protected void onPause() {
         super.onPause();

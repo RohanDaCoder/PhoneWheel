@@ -31,7 +31,11 @@ const clients = new Set<any>();
 let pktCount = 0;
 function ingest(text: string) {
   const s = parsePhoneMessage(text);
-  if (s) { raw = s; lastSeen = performance.now(); pktCount++; }
+  if (s) {
+    raw = s; lastSeen = performance.now(); pktCount++;
+    // apply immediately on ingest (not next 10ms loop tick) to cut pipeline latency
+    try { output.apply(canonical()); } catch (e: any) { eventLog(`[output] ${e.message}`); }
+  }
 }
 
 function canonical(): CanonicalState {
@@ -51,6 +55,7 @@ function canonical(): CanonicalState {
     btn,
     rawSteerDeg: raw.steer,
     connected,
+    rtt: connected ? (raw.rtt ?? 0) : 0,
   };
 }
 
@@ -91,6 +96,7 @@ const tcpServer = Bun.listen({
         const line = sock.data.subarray(0, idx).toString();
         sock.data = sock.data.subarray(idx + 1);
         ingest(line);
+        if (pktCount % 3 === 0 && raw.ts !== undefined) { try { sock.write(`PONG ${raw.ts}\n`); } catch {} }
       }
     },
     close(sock: any) { tcpClients.delete(sock); eventLog("[tcp] phone disconnected"); },
@@ -108,6 +114,7 @@ const udpServer: any = await Bun.udpSocket({
       ingest(new TextDecoder().decode(buf));
       const now = performance.now();
       if (now - lastUdpReply > 900) { lastUdpReply = now; try { _sock.send(`HELLO ${output.name.toUpperCase()}\n`, port, addr); } catch {} }
+      if (pktCount % 3 === 0 && raw.ts !== undefined) { try { _sock.send(`PONG ${raw.ts}\n`, port, addr); } catch {} }
     },
     error(_s: any, e: Error) { console.log("[udp] error", e.message); },
   },
@@ -232,7 +239,7 @@ function statusLine(): string {
   const pw = cols >= 115 ? 10 : 8;
   const btns = Object.entries(s.btn).filter(([, v]) => v).map(([k]) => k).join(" ") || "-";
   const deg = `${s.rawSteerDeg >= 0 ? "+" : ""}${s.rawSteerDeg.toFixed(1)}°`;
-  return `\x1b[36m[BRIDGE]\x1b[0m ${s.connected ? "\x1b[32mLINK●\x1b[0m" : "\x1b[31mLINK○\x1b[0m"} ${output.name.toUpperCase()} STEER ${steerBar(s.steerNorm, sw)} ${deg}  THR \x1b[32m${bar(s.throttle, pw)}\x1b[0m ${String(Math.round(s.throttle * 100)).padStart(3)}%  BRK \x1b[31m${bar(s.brake, pw)}\x1b[0m ${String(Math.round(s.brake * 100)).padStart(3)}%  [${btns}] pkt=${pktCount}`;
+  return `\x1b[36m[BRIDGE]\x1b[0m ${s.connected ? "\x1b[32mLINK●\x1b[0m" : "\x1b[31mLINK○\x1b[0m"} ${output.name.toUpperCase()} STEER ${steerBar(s.steerNorm, sw)} ${deg}  THR \x1b[32m${bar(s.throttle, pw)}\x1b[0m ${String(Math.round(s.throttle * 100)).padStart(3)}%  BRK \x1b[31m${bar(s.brake, pw)}\x1b[0m ${String(Math.round(s.brake * 100)).padStart(3)}%  [${btns}] RTT ${s.rtt}ms pkt=${pktCount}`;
 }
 function eventLog(msg: string) {
   if (IS_TTY) process.stdout.write(`\r\x1b[K${msg}\n\r\x1b[K${statusLine()}`);
