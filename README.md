@@ -55,9 +55,9 @@ Rebind matching functions in ETS2 → Options → Controls → Keyboard if desir
 ## Standalone bridge executable (Bun AOT compile)
 
 ```
-bun build bridge/src/index.ts --compile --outfile bridge/gyrowheel-bridge.exe
+bun compile bridge/src/index.ts --trim --outfile bridge/gyrowheel-bridge.exe
 ```
-Produces a ~160 MB single-file executable (embedded JSC bytecode, no Bun install needed to run; config.json is bundled — rebuild after config changes if you want them baked in, or edit defaults in `bridge/src/index.ts` config import). `run.ps1` prefers the exe when present, else `bun run`. Args pass through (`--mode keyboard|vjoy|postmsg|dry`, `--port`, `--http-port`).
+True AOT build (`bun compile` = `bun build --compile --aot`, type-checked, machine code, no JIT): ~57 MB single-file executable, no Bun install needed to run (config.json is bundled — rebuild after config changes if you want them baked in, or edit defaults in `bridge/src/index.ts` config import). `run.ps1` prefers the exe when present, else `bun run`. Args pass through (`--mode keyboard|vjoy|postmsg|dry`, `--port`, `--http-port`). Add `--no-aot` to fall back to the JIT bundle if AOT behavior differs on your codepaths (FFI/dlopen of user32 + vJoyInterface.dll works in both).
 
 ## Bridge config — `bridge/config.json`
 
