@@ -65,6 +65,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     volatile String transport = "-";
     // bridge heartbeat (bidirectional proof the bridge is alive, not just socket writes)
     volatile boolean tcpUp = false;
+    volatile Socket currentTcp = null;
     volatile long lastBridgeMsgMs = 0;
     volatile String bridgeMode = "-";
     boolean udpReaderStarted = false;
@@ -494,6 +495,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         line = line.trim();
         if (line.startsWith("HELLO") || line.startsWith("HB")) {
             String[] p = line.split("\\s+");
+            if (p.length > 1 && !p[1].equals(bridgeMode)) Log.e("GyroWheel", "bridge msg: " + line);
             if (p.length > 1) bridgeMode = p[1];
             lastBridgeMsgMs = SystemClock.elapsedRealtime();
         }
@@ -504,9 +506,11 @@ public class MainActivity extends Activity implements SensorEventListener {
                 java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), "UTF-8"));
                 String line;
                 while ((line = r.readLine()) != null) noteBridgeMsg(line);
-            } catch (Exception ignored) {}
-            if (!s.isClosed()) { try { s.close(); } catch (Exception ignored) {} }
-            tcpUp = false;
+                Log.e("GyroWheel", "tcp reader EOF");
+            } catch (Exception e) {
+                Log.e("GyroWheel", "tcp reader died", e);
+            }
+            if (currentTcp == s) tcpUp = false; // don't clobber a newer connection
         });
         t.setDaemon(true); t.start();
     }
@@ -545,7 +549,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                         if (tcp == null || tcp.isClosed()) {
                             tcp = new Socket(InetAddress.getByName(targetIp), PC_PORT);
                             tcp.setTcpNoDelay(true); tcpOut = tcp.getOutputStream();
-                            tcpUp = true;
+                            tcpUp = true; currentTcp = tcp;
                             startTcpReader(tcp);
                         }
                         tcpOut.write(data); tcpOut.flush();

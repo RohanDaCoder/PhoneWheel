@@ -24,9 +24,10 @@ export class VJoyOutput {
       if (!path) continue;
       try {
         this.syms = dlopen(path, {
-          InitVJD: { args: [FFIType.u32], returns: FFIType.u32 },
+          // vJoy 2.2.2 (BrunnerInnovation) dropped InitVJD: AcquireVJD initializes (returns 1 = success).
           AcquireVJD: { args: [FFIType.u32], returns: FFIType.u32 },
           RelinquishVJD: { args: [FFIType.u32], returns: FFIType.u32 },
+          GetVJDStatus: { args: [FFIType.u32], returns: FFIType.i32 },
           SetAxis: { args: [FFIType.i32, FFIType.u32, FFIType.u32], returns: FFIType.u32 },
           SetBtn: { args: [FFIType.u8, FFIType.u32, FFIType.u32], returns: FFIType.u32 },
         }).symbols;
@@ -36,7 +37,9 @@ export class VJoyOutput {
     if (!this.syms) throw new Error(`vJoyInterface.dll not found (install vJoy driver): ${lastErr}`);
     this.dev = cfg.deviceId ?? 1;
     this.axes = cfg.axes; this.invert = cfg.invert ?? {}; this.buttons = cfg.buttons ?? {};
-    if (!this.syms.InitVJD(this.dev)) throw new Error("InitVJD failed (vJoy driver not running / device not enabled in vJoyConf)");
+    const status = this.syms.GetVJDStatus?.(this.dev); // enum: OWN=0 FREE=1 BUSY=2 MISS=3 UNKN=4
+    if (status === 2) throw new Error(`vJoy device ${this.dev} busy (owned by another app)`);
+    if (status === 3 || status === 4) throw new Error(`vJoy device ${this.dev} missing/unknown (status=${status}); enable it in vJoyConf`);
     if (!this.syms.AcquireVJD(this.dev)) throw new Error("AcquireVJD failed (device busy/not enabled)");
   }
 
@@ -48,9 +51,10 @@ export class VJoyOutput {
 
   apply(s: CanonicalState) {
     const { SetAxis, SetBtn } = this.syms;
-    SetAxis(this.axisVal((s.steerNorm + 1) / 2, false), this.axes.steer, this.dev);
-    SetAxis(this.axisVal(s.throttle, !!this.invert.throttle), this.axes.throttle, this.dev);
-    SetAxis(this.axisVal(s.brake, !!this.invert.brake), this.axes.brake, this.dev);
+    // SDK/inc/vjoyinterface.h (BrunnerInnovation vJoy 2.2.2): SetAxis(Value, rID/DeviceID, Axis) — device BEFORE axis.
+    SetAxis(this.axisVal((s.steerNorm + 1) / 2, false), this.dev, this.axes.steer);
+    SetAxis(this.axisVal(s.throttle, !!this.invert.throttle), this.dev, this.axes.throttle);
+    SetAxis(this.axisVal(s.brake, !!this.invert.brake), this.dev, this.axes.brake);
     for (const [key, id] of Object.entries(this.buttons)) SetBtn(s.btn[key] ? 1 : 0, this.dev, id);
   }
 
