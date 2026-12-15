@@ -104,6 +104,7 @@ const udpServer: any = await Bun.udpSocket({
   socket: {
     data(_sock: any, buf: Uint8Array, port: number, addr: string) {
       lastTransport = "udp/wifi";
+      if (addr !== "127.0.0.1" && addr !== lastPhoneIp) { lastPhoneIp = addr; eventLog(`[udp] phone detected at ${addr}`); }
       ingest(new TextDecoder().decode(buf));
       const now = performance.now();
       if (now - lastUdpReply > 900) { lastUdpReply = now; try { _sock.send(`HELLO ${output.name.toUpperCase()}\n`, port, addr); } catch {} }
@@ -112,6 +113,24 @@ const udpServer: any = await Bun.udpSocket({
   },
 });
 console.log(`[udp] listening 0.0.0.0:${udpServer.port} (set PC LAN IP in phone app)`);
+
+// ---------------- LAN auto-discovery beacon ----------------
+const BEACON_PORT = 42425;
+let lastPhoneIp = "-";
+const beacon: any = await Bun.udpSocket({
+  port: BEACON_PORT,
+  socket: {
+    data(_sock: any, buf: Uint8Array, port: number, addr: string) {
+      if (buf.toString().startsWith("DISCOVER")) {
+        try { _sock.send(`GYROWHEEL_BRIDGE ${PORT} ${output.name.toUpperCase()}`, port, addr); } catch {}
+      }
+    },
+    error(_s: any, e: Error) { console.log("[beacon] error", e.message); },
+  },
+});
+try { beacon.setBroadcast(true); } catch {}
+setInterval(() => { try { beacon.send(`GYROWHEEL_BRIDGE ${PORT} ${output.name.toUpperCase()}`, BEACON_PORT, "255.255.255.255"); } catch {} }, 1000);
+console.log(`[beacon] broadcasting GYROWHEEL_BRIDGE on udp/${BEACON_PORT} (phone auto-detects this PC)`);
 
 // ---------------- dashboard (Bun.serve + WebSocket) ----------------
 const DASHBOARD = `<!doctype html><meta charset=utf8><title>ETS2 Gyro Wheel</title>
@@ -190,7 +209,7 @@ console.log(`[http] dashboard http://localhost:${server.port}  (ws /ws)`);
 
 function snapshot() {
   const c = canonical();
-  return { ...c, output: output.name, transport: lastTransport, config: { steer: cfg.steer } };
+  return { ...c, output: output.name, transport: lastTransport, phoneIp: lastPhoneIp, config: { steer: cfg.steer } };
 }
 
 // ---------------- live single-line status (TTY console only) ----------------

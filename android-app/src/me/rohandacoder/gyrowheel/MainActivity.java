@@ -74,6 +74,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     volatile long lastBridgeMsgMs = 0;
     volatile String bridgeMode = "-";
     boolean udpReaderStarted = false;
+    boolean manualIp = false;
+    TextView autoStatus;
     long lastUiMs = 0;
 
     // ---- gyro bias / drift guard ----
@@ -106,6 +108,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
         targetIp = p.getString("ip", "127.0.0.1");
+        manualIp = p.getBoolean("manualIp", false);
         wheelMode = p.getBoolean("wheelMode", true);
         steerMode = p.getInt("modeIdx", wheelMode ? 0 : 1);
         streaming = p.getBoolean("streaming", true);
@@ -124,6 +127,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         hazardBtn = findViewById(R.id.btnHazard);
         ipEdit = findViewById(R.id.ipEdit);
         ipEdit.setText(targetIp);
+        autoStatus = findViewById(R.id.autoStatus);
+        autoStatus.setText(manualIp ? "MANUAL" : "AUTO · searching…");
 
         bindIndicator(indLBtn, "il");
         bindIndicator(indRBtn, "ir");
@@ -203,13 +208,70 @@ public class MainActivity extends Activity implements SensorEventListener {
         ipEdit.setOnFocusChangeListener((v, has) -> { if (!has) saveIp(); });
 
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        startDiscovery();
         startSender();
     }
 
     void saveIp() {
         String t = ipEdit.getText().toString().trim();
-        if (!t.isEmpty()) { targetIp = t; getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("ip", t).apply(); }
+        if (!t.isEmpty()) {
+            targetIp = t; manualIp = true;
+            if (autoStatus != null) autoStatus.setText("MANUAL");
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("ip", t).putBoolean("manualIp", true).apply();
+        }
         ipEdit.clearFocus();
+    }
+
+    /** LAN auto-discovery: listen for bridge beacons on UDP/42425, auto-fill PC IP unless manually set. */
+    void startDiscovery() {
+        try {
+            android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null) {
+                android.net.wifi.WifiManager.MulticastLock lock = wm.createMulticastLock("gyrowheel-discovery");
+                lock.setReferenceCounted(false);
+                lock.acquire();
+            }
+        } catch (Exception ignored) {}
+        Thread t = new Thread(() -> {
+            DatagramSocket sock = null;
+            try {
+                sock = new DatagramSocket(null);
+                sock.setReuseAddress(true);
+                sock.setBroadcast(true);
+                sock.setSoTimeout(3000);
+                sock.bind(new java.net.InetSocketAddress(42425));
+                // actively solicit a reply (bridge also broadcasts every 1s)
+                try { sock.send(new DatagramPacket("DISCOVER".getBytes("UTF-8"), 8, InetAddress.getByName("255.255.255.255"), 42425)); } catch (Exception ignored) {}
+                byte[] buf = new byte[256];
+                while (!Thread.currentThread().isInterrupted()) {
+                    try {
+                        DatagramPacket pkt = new DatagramPacket(buf, buf.length);
+                        sock.receive(pkt);
+                        String msg = new String(pkt.getData(), pkt.getOffset(), pkt.getLength(), "UTF-8").trim();
+                        if (!msg.startsWith("GYROWHEEL_BRIDGE")) continue;
+                        String src = pkt.getAddress().getHostAddress();
+                        if (src == null || manualIp || src.equals(targetIp)) {
+                            if (!manualIp && autoStatus != null) runOnUiThread(() -> autoStatus.setText("AUTO · " + src));
+                            continue;
+                        }
+                        targetIp = src;
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("ip", src).putBoolean("manualIp", false).apply();
+                        runOnUiThread(() -> {
+                            ipEdit.setText(src);
+                            if (autoStatus != null) autoStatus.setText("AUTO · " + src);
+                            Log.e("GyroWheel", "auto-discovered bridge at " + src);
+                        });
+                    } catch (java.net.SocketTimeoutException e) {
+                        try { sock.send(new DatagramPacket("DISCOVER".getBytes("UTF-8"), 8, InetAddress.getByName("255.255.255.255"), 42425)); } catch (Exception ignored) {}
+                    } catch (Exception e) {
+                        if (sock.isClosed()) break;
+                    }
+                }
+            } catch (Exception e) {
+                Log.e("GyroWheel", "discovery failed", e);
+            }
+        });
+        t.setDaemon(true); t.start();
     }
     void tap(View v) { v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); }
     void buzz(long ms) {
@@ -362,7 +424,8 @@ public class MainActivity extends Activity implements SensorEventListener {
             ((Button) findViewById(R.id.btnDipper)).setSelected(false);
             gyroBias[0] = gyroBias[1] = gyroBias[2] = 0f;
             driftGuard = true; stillThreshold = 0.08f; wheelMode = true;
-            targetIp = "127.0.0.1"; throttle = brake = 0f;
+            targetIp = "127.0.0.1"; manualIp = false; throttle = brake = 0f;
+            if (autoStatus != null) autoStatus.setText("AUTO · searching…");
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
             sw.setChecked(true); seek.setProgress(80);
             throttle = brake = 0f;
