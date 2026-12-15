@@ -43,8 +43,9 @@ public class SteeringView extends View {
 
     @Override protected void onDraw(Canvas cv) {
         super.onDraw(cv);
-        float cx = getWidth() / 2f, cy = getHeight() / 2f;
-        float r = Math.min(getWidth(), getHeight()) * 0.38f;
+        float cx = getWidth() / 2f;
+        float cy = getHeight() * 0.98f; // center sunk to bottom edge: only upper half of wheel visible
+        float r = getWidth() * 0.44f;
         for (int d = -50; d <= 50; d += 10) {
             double rad = Math.toRadians(-90 + d);
             float r1 = r + 10, r2 = r + (d % 30 == 0 ? 24 : 17);
