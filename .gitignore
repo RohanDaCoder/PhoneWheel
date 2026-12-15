@@ -1,4 +1,5 @@
 build/
+bridge/*.exe
 node_modules/
 __pycache__/
 *.idsig

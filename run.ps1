@@ -16,9 +16,11 @@ adb reverse tcp:42424 tcp:42424 | Out-Null
 adb shell am force-stop me.rohandacoder.gyrowheel
 adb shell am start -n me.rohandacoder.gyrowheel/.MainActivity | Out-Null
 
-Write-Host "Starting Bun bridge (dashboard http://localhost:8787)..." -ForegroundColor Green
-if (Get-Command bun -ErrorAction SilentlyContinue) {
-  bun run "$root\bridge\src\index.ts"
+Write-Host "Starting bridge (dashboard http://localhost:8787)..." -ForegroundColor Green
+if (Test-Path "$root\bridge\gyrowheel-bridge.exe") {
+  & "$root\bridge\gyrowheel-bridge.exe" @args
+} elseif (Get-Command bun -ErrorAction SilentlyContinue) {
+  bun run "$root\bridge\src\index.ts" @args
 } else {
   Write-Host "bun not found - falling back to legacy python bridge (pc\bridge.py)" -ForegroundColor Yellow
   python "$root\pc\bridge.py" --cli --mode keyboard

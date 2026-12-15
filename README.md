@@ -52,6 +52,13 @@ Rebind matching functions in ETS2 → Options → Controls → Keyboard if desir
    lights=5, gear+/−=6/7, cruise+/−=8/9, eng brk=10, map=11, wiper=12). Flip `vjoy.invert` if a pedal is backwards.
 3. Bridge auto-detects vJoy; if missing it falls back to keyboard and logs why. No `pip`/pyvjoy needed — Bun FFI loads `vJoyInterface.dll` directly.
 
+## Standalone bridge executable (Bun AOT compile)
+
+```
+bun build bridge/src/index.ts --compile --outfile bridge/gyrowheel-bridge.exe
+```
+Produces a ~160 MB single-file executable (embedded JSC bytecode, no Bun install needed to run; config.json is bundled — rebuild after config changes if you want them baked in, or edit defaults in `bridge/src/index.ts` config import). `run.ps1` prefers the exe when present, else `bun run`. Args pass through (`--mode keyboard|vjoy|postmsg|dry`, `--port`, `--http-port`).
+
 ## Bridge config — `bridge/config.json`
 
 ports, mode, steer `{maxDeg, sensitivity, deadzoneDeg, smoothing}`,
