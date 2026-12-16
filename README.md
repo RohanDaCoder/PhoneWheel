@@ -56,7 +56,7 @@ Typing an IP manually switches to **MANUAL** (discovery won't override). Bridge 
 **vJoy mode (recommended, analog + focus-independent):**
 1. Install vJoy 2.2.2: https://github.com/BrunnerInnovation/vJoy/releases/download/v2.2.2.0/vJoySetup_v2.2.2.0_Win10_Win11.exe (admin; reboot if prompted)
 2. Enable Device 1 in vJoyConf (axes X/Y/Z/Rx…), then restart the bridge — it auto-detects vJoy
-3. In ETS2 **Options → Controls**, assign once: Steering = vJoy **X**, Throttle = **Z**, Brake = **Rz**; optional buttons per the `BTN_VJOY` table in `bridge-c/main.c` (il=2, ir=3, horn=4, lights=5, dip=6, cam1=1, cam2=7, cam3=8; hazard drives il+ir together). All ids are within Device 1's 8 buttons, so they register for assignment as-is (raise the vJoyConf button slider only if you re-add >8-id functions). CAMs also emit keys 1/2/3 as a focused-window fallback.
+3. In ETS2 **Options → Controls**, assign once: Steering = vJoy **X**, Throttle = **Z**, Brake = **Rz**; optional buttons per the `BTN_VJOY` table in `bridge-c/main.c` (cam1=1, il=2, ir=3, horn=4, lights=5, dip=6, cam2=7, cam3=8, hz=9). All except hz are within Device 1's default 8 buttons and register for assignment as-is; hz (9) additionally needs the vJoyConf button slider raised (e.g. 32) + bridge/ETS2 restart. CAMs are pure vJoy buttons (no keyboard 1/2/3 emission in vJoy mode).
 4. Engine start in this profile is **End**; parking brake is **Space** (toggle — watch the dash lamp).
 
 **Keyboard mode (fallback, needs ETS2 focused):** bridge holds A/D steer, W/S pedals (PWM), Space handbrake + configured keys via SendInput (ETS2/SDL ignores posted messages, so no PostMessage backend).

@@ -24,9 +24,9 @@ static const int PORT = 42424, BEACON_PORT = 42425;
 /* buttons: index, phone key, vJoy button id */
 enum { B_IL, B_IR, B_HZ, B_HORN, B_LIGHTS, B_DIP, B_CAM1, B_CAM2, B_CAM3, B_COUNT };
 static const char *BTN_NAMES[B_COUNT] = {"il","ir","hz","horn","lights","dip","cam1","cam2","cam3"};
-/* ids <=8 only: Device 1 is configured with 8 buttons (9+ silently fail). CAMs reuse freed slots
-   (cam1=old handbrake 1, cam2=old gearDn/wiper 7, cam3=old hz 8); hz id 0 = drive il+ir buttons instead. */
-static const int BTN_VJOY[B_COUNT]    = {2, 3, 0, 4, 5, 6, 1, 7, 8};
+/* CAMs reuse freed <=8 slots (cam1=old handbrake 1, cam2=old gearDn/wiper 7, cam3=old hz 8).
+   hz has its own button 9 (needs vJoyConf button count >8 to register; raise it to 32). */
+static const int BTN_VJOY[B_COUNT]    = {2, 3, 9, 4, 5, 6, 1, 7, 8};
 
 /* ---------------- state (guarded by g_lock) ---------------- */
 static CRITICAL_SECTION g_lock;
@@ -175,15 +175,9 @@ static void apply_locked(ULONGLONG now) {
         pSetAxis(axis_val(s.thr), 1, 50);                        /* Z  throttle */
         pSetAxis(axis_val(s.brk), 1, 53);                        /* Rz brake */
         for (int i = 0; i < B_COUNT; i++) {
-            if (BTN_VJOY[i] == 0) continue; /* hz sentinel: handled via il/ir below */
-            int v = (s.btn[i] || ((i == B_IL || i == B_IR) && s.btn[B_HZ])) ? 1 : 0;
+            int v = s.btn[i] ? 1 : 0;
             if (vjoy_btn_cache[i] != v) { vjoy_btn_cache[i] = v; pSetBtn(v ? TRUE : FALSE, 1, (UCHAR)BTN_VJOY[i]); }
         }
-        /* CAMs are vJoy buttons 1/7/8 (freed slots). Also emit keyboard 1/2/3 (ETS2 default camera keys)
-           as a fallback that works whenever the game is focused. */
-        kb_emit(KB_CAM1, s.btn[B_CAM1]);
-        kb_emit(KB_CAM2, s.btn[B_CAM2]);
-        kb_emit(KB_CAM3, s.btn[B_CAM3]);
         return;
     }
     /* keyboard (SendInput) */
@@ -209,7 +203,7 @@ static void apply_locked(ULONGLONG now) {
 static void release_all_locked(void) {
     if (backend == 0 && vjoy_ready) {
         pSetAxis(16384, 1, 48); pSetAxis(1, 1, 50); pSetAxis(1, 1, 53);
-        for (int i = 0; i < B_COUNT; i++) if (vjoy_btn_cache[i] != 0) { vjoy_btn_cache[i] = 0; if (BTN_VJOY[i] != 0) pSetBtn(FALSE, 1, (UCHAR)BTN_VJOY[i]); }
+        for (int i = 0; i < B_COUNT; i++) if (vjoy_btn_cache[i] != 0) { vjoy_btn_cache[i] = 0; pSetBtn(FALSE, 1, (UCHAR)BTN_VJOY[i]); }
     } else if (backend == 1) {
         for (int i = 0; i < KB_N; i++) kb_emit(i, 0);
     }
