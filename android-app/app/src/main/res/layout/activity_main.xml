@@ -15,17 +15,6 @@
             <Button android:id="@+id/btnLights" style="@style/RowButton" android:text="LIGHT" android:textSize="11sp"
                 android:drawableStart="@drawable/ic_light" android:contentDescription="Lights, double-click for high beam latch" />
         </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal"
-            android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
-            <Button android:id="@+id/btnWiper" style="@style/RowButton" android:text="WIPER" android:textSize="11sp"
-                android:drawableStart="@drawable/ic_wiper" android:contentDescription="Wiper" />
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal"
-            android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
-            <Button android:id="@+id/btnMap" style="@style/RowButton" android:text="MAP" android:textSize="11sp"
-                android:drawableStart="@drawable/ic_map" android:contentDescription="Map" />
-        </LinearLayout>
-
         <me.rohandacoder.gyrowheel.ui.SteeringView android:id="@+id/wheelView"
             android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:layout_marginBottom="6dp"
@@ -58,12 +47,6 @@
             android:textColor="@color/text_secondary" android:textSize="11sp" />
         <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp">
-            <Button android:id="@+id/btnCam1" style="@style/RowButton" android:text="CAM 1" android:contentDescription="Camera 1, hold" />
-            <Button android:id="@+id/btnCam2" style="@style/RowButton" android:text="CAM 2" android:contentDescription="Camera 2, hold" />
-            <Button android:id="@+id/btnCam3" style="@style/RowButton" android:text="CAM 3" android:contentDescription="Camera 3, hold" />
-        </LinearLayout>
-
         <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp">
             <Button android:id="@+id/btnCenter" style="@style/RowButton" android:text="◎ CENTER"
                 android:background="@drawable/bg_btn_primary" android:textColor="#FFFFFF" android:textSize="14sp" android:contentDescription="Center steering" />
@@ -86,10 +69,18 @@
     <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.15"
         android:orientation="vertical" android:background="@drawable/bg_panel">
 
-        <Button android:id="@+id/btnHandbrake" android:layout_width="match_parent" android:layout_height="52dp"
+        <Button android:id="@+id/btnCam1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:layout_marginStart="9dp" android:layout_marginEnd="9dp" android:layout_marginTop="9dp" android:layout_marginBottom="4dp"
-            android:background="@drawable/bg_btn_danger" android:text="HANDBRAKE" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold"
-            android:letterSpacing="0.14" android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Handbrake, hold" />
+            android:background="@drawable/bg_btn" android:text="CAM 1" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold"
+            android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Camera 1, hold" />
+        <Button android:id="@+id/btnCam2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:layout_marginStart="9dp" android:layout_marginEnd="9dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"
+            android:background="@drawable/bg_btn" android:text="CAM 2" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold"
+            android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Camera 2, hold" />
+        <Button android:id="@+id/btnCam3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:layout_marginStart="9dp" android:layout_marginEnd="9dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"
+            android:background="@drawable/bg_btn" android:text="CAM 3" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold"
+            android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Camera 3, hold" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal"
             android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
             <Button android:id="@+id/btnDipper" style="@style/RowButton" android:text="DIP" android:textSize="11sp"

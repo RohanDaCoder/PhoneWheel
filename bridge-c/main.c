@@ -22,10 +22,10 @@ static const double SMOOTH_ALPHA = 0.4;
 static const int PORT = 42424, BEACON_PORT = 42425;
 
 /* buttons: index, phone key, vJoy button id */
-enum { B_HB, B_IL, B_IR, B_HZ, B_HORN, B_LIGHTS, B_DIP, B_MAP, B_WIPER, B_CAM1, B_CAM2, B_CAM3, B_COUNT };
-static const char *BTN_NAMES[B_COUNT] = {"hb","il","ir","hz","horn","lights","dip","map","wiper","cam1","cam2","cam3"};
+enum { B_IL, B_IR, B_HZ, B_HORN, B_LIGHTS, B_DIP, B_CAM1, B_CAM2, B_CAM3, B_COUNT };
+static const char *BTN_NAMES[B_COUNT] = {"il","ir","hz","horn","lights","dip","cam1","cam2","cam3"};
 /* ids <=8 only: Device 1 is configured with 8 buttons (9+ silently fail). hz/dip/wiper remapped onto freed slots. */
-static const int BTN_VJOY[B_COUNT]    = {1, 2, 3, 8, 4, 5, 6, 11, 7, 16, 17, 18};
+static const int BTN_VJOY[B_COUNT]    = {2, 3, 8, 4, 5, 6, 16, 17, 18};
 
 /* ---------------- state (guarded by g_lock) ---------------- */
 static CRITICAL_SECTION g_lock;
@@ -64,11 +64,11 @@ static int vjoy_ready = 0;
 
 /* keyboard backend state */
 static int kb_held[32];
-enum { KB_L, KB_R, KB_THR, KB_BRK, KB_HB, KB_IL, KB_IR, KB_HORN, KB_LIGHTS, KB_DIP,
-       KB_MAP, KB_WIPER, KB_CAM1, KB_CAM2, KB_CAM3, KB_N };
+enum { KB_L, KB_R, KB_THR, KB_BRK, KB_IL, KB_IR, KB_HORN, KB_LIGHTS, KB_DIP,
+       KB_CAM1, KB_CAM2, KB_CAM3, KB_N };
 static const unsigned short KB_SCAN[KB_N] = {
-    0x1E /*A*/, 0x20 /*D*/, 0x11 /*W*/, 0x1F /*S*/, 0x39 /*SPACE*/, 0x2C /*Z*/, 0x2D /*X*/,
-    0x23 /*H*/, 0x26 /*L*/, 0x1B /*]*/, 0x32 /*M*/, 0x2F /*V*/,
+    0x1E /*A*/, 0x20 /*D*/, 0x11 /*W*/, 0x1F /*S*/, 0x2C /*Z*/, 0x2D /*X*/,
+    0x23 /*H*/, 0x26 /*L*/, 0x1B /*]*/,
     0x02 /*1*/, 0x03 /*2*/, 0x04 /*3*/ };
 
 /* TCP clients (guarded by g_lock) */
@@ -193,14 +193,11 @@ static void apply_locked(ULONGLONG now) {
         kb_emit(KB_R, norm > 0.06);
         kb_emit(KB_THR, pwm_thr);
         kb_emit(KB_BRK, pwm_brk);
-        kb_emit(KB_HB, s.btn[B_HB]);
         kb_emit(KB_IL, s.btn[B_IL] || s.btn[B_HZ]);
         kb_emit(KB_IR, s.btn[B_IR] || s.btn[B_HZ]);
         kb_emit(KB_HORN, s.btn[B_HORN]);
         kb_emit(KB_LIGHTS, s.btn[B_LIGHTS]);
         kb_emit(KB_DIP, s.btn[B_DIP]);
-        kb_emit(KB_MAP, s.btn[B_MAP]);
-        kb_emit(KB_WIPER, s.btn[B_WIPER]);
         kb_emit(KB_CAM1, s.btn[B_CAM1]);
         kb_emit(KB_CAM2, s.btn[B_CAM2]);
         kb_emit(KB_CAM3, s.btn[B_CAM3]);
@@ -247,7 +244,8 @@ static int ingest_line(const char *line) {
         int hb = 0;
         if (sscanf(line, "STEER:%lf:%d", &steer, &hb) < 1) { LeaveCriticalSection(&g_lock); return 0; }
         raw_touch = 0;
-        raw_steer = steer; raw_thr = 0; raw_brk = 0; memset(raw_btn, 0, sizeof(raw_btn)); raw_btn[B_HB] = hb ? 1 : 0;
+        (void)hb;
+        raw_steer = steer; raw_thr = 0; raw_brk = 0; memset(raw_btn, 0, sizeof(raw_btn));
     } else {
         if (!json_num(line, "steer", &steer)) { LeaveCriticalSection(&g_lock); return 0; }
         json_num(line, "thr", &thr); json_num(line, "brk", &brk);
