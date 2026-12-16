@@ -113,7 +113,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     ProgressBar dlgProgress;
     Button dlgCalibBtn;
 
-    TextView steerReadout, linkStatus, centerAngle;
+    TextView steerReadout, linkStatus, centerAngle, speedReadout;
+    volatile int speedKmh = 0;
     SteeringView wheelView;
     Button indLBtn, indRBtn, hazardBtn;
     EditText ipEdit;
@@ -141,6 +142,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         steerReadout = findViewById(R.id.steerReadout);
         linkStatus = findViewById(R.id.linkStatus);
         centerAngle = findViewById(R.id.centerAngle);
+        speedReadout = findViewById(R.id.speedReadout);
         wheelView = findViewById(R.id.wheelView);
         indLBtn = findViewById(R.id.btnIndL);
         indRBtn = findViewById(R.id.btnIndR);
@@ -492,6 +494,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     void updateStatusUi(long now) {
         if (now - lastUiMs <= 250) return;
         lastUiMs = now;
+        if (speedReadout != null) speedReadout.setText(speedKmh + " km/h");
         // status tiers: PAUSED > LIVE (fresh bridge heartbeat) > CONNECTING/SENT > NO LINK
         if (!streaming) {
             linkStatus.setText("[paused]");
@@ -579,6 +582,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             String[] p = line.split("\\s+");
             if (p.length > 1 && !p[1].equals(bridgeMode)) Log.e("GyroWheel", "bridge msg: " + line);
             if (p.length > 1) bridgeMode = p[1];
+            if (p.length > 2) { try { speedKmh = Integer.parseInt(p[2]); } catch (Exception ignored) {} }
             lastBridgeMsgMs = SystemClock.elapsedRealtime();
         } else if (line.startsWith("PONG")) {
             lastBridgeMsgMs = SystemClock.elapsedRealtime(); // PONGs prove bridge liveness too

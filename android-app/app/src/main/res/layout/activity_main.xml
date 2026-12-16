@@ -51,6 +51,8 @@
         <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
         <TextView android:id="@+id/centerAngle" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center" android:text="+0.0°" android:textColor="@color/accent" android:textSize="46sp" android:textStyle="bold" android:fontFamily="monospace" />
+        <TextView android:id="@+id/speedReadout" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:text="0 km/h" android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold" android:fontFamily="monospace" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
             android:paddingTop="4dp" android:paddingBottom="8dp"
             android:text="WHEEL · TILT · TOUCH — drag the wheel bottom-left in TOUCH mode"

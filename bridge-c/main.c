@@ -41,6 +41,7 @@ static unsigned long long pkt_count = 0;
 static char phone_ip[64] = "-";
 static char last_transport[24] = "-";
 static int center_requested = 0;
+static volatile long g_speed_kmh = 0; /* from ETS2 shared-memory telemetry plugin (offset 24, rev 5) */
 static volatile int fatal_error = 0; /* listener bind failure: main exits non-zero */
 
 static int backend = 0; /* 0=vjoy 1=keyboard 2=dry */
@@ -133,9 +134,9 @@ static void draw_status_line(void) {
     size_t bn = 0;
     for (int i = 0; i < B_COUNT; i++) if (s.btn[i]) bn += (size_t)snprintf(btns + bn, sizeof(btns) - bn, "%s%s", bn ? " " : "", BTN_NAMES[i]);
     if (!bn) snprintf(btns, sizeof(btns), "-");
-    printf("\r\x1b[K\x1b[36m[BRIDGE]\x1b[0m %s %s STEER %s %+.1f\xC2\xB0  THR \x1b[32m%s\x1b[0m %3.0f%%  BRK \x1b[31m%s\x1b[0m %3.0f%%  [%s] RTT %dms pkt=%llu",
+    printf("\r\x1b[K\x1b[36m[BRIDGE]\x1b[0m %s %s STEER %s %+.1f\xC2\xB0  THR \x1b[32m%s\x1b[0m %3.0f%%  BRK \x1b[31m%s\x1b[0m %3.0f%%  [%s] SPD %ldkm/h RTT %dms pkt=%llu",
            s.connected ? "\x1b[32mLINK\xE2\x97\x8F\x1b[0m" : "\x1b[31mLINK\xE2\x97\x8B\x1b[0m",
-           backend_upper, sb, s.raw_deg, tb, s.thr * 100.0, bb, s.brk * 100.0, btns, s.rtt, pk);
+           backend_upper, sb, s.raw_deg, tb, s.thr * 100.0, bb, s.brk * 100.0, btns, g_speed_kmh, s.rtt, pk);
     fflush(stdout);
 }
 
@@ -306,7 +307,7 @@ static DWORD WINAPI udp_thread(LPVOID arg) {
         note_phone_ip(addr);
         int accepted = ingest_line(buf);
         ULONGLONG now = GetTickCount64();
-        if (now - last_hello > 900) { last_hello = now; char h[64]; int hl = snprintf(h, sizeof(h), "HELLO %s\n", backend_upper); sendto(s, h, hl, 0, (struct sockaddr *)&from, flen); }
+        if (now - last_hello > 900) { last_hello = now; char h[64]; int hl = snprintf(h, sizeof(h), "HELLO %s %ld\n", backend_upper, g_speed_kmh); sendto(s, h, hl, 0, (struct sockaddr *)&from, flen); }
         if (accepted) {
             EnterCriticalSection(&g_lock);
             long long ts = raw_ts; unsigned long long pk = pkt_count;
@@ -353,7 +354,7 @@ static DWORD WINAPI beacon_thread(LPVOID arg) {
 
 static DWORD WINAPI tcp_client_thread(LPVOID arg) {
     SOCKET c = (SOCKET)(uintptr_t)arg;
-    char hello[64]; int hl = snprintf(hello, sizeof(hello), "HELLO %s\n", backend_upper);
+    char hello[64]; int hl = snprintf(hello, sizeof(hello), "HELLO %s %ld\n", backend_upper, g_speed_kmh);
     send(c, hello, hl, 0);
     char *acc = (char *)calloc(1, 16384); size_t acc_len = 0;
     char buf[4096];
@@ -408,13 +409,36 @@ static DWORD WINAPI hb_thread(LPVOID arg) {
     (void)arg;
     while (1) {
         Sleep(500);
-        char m[64]; int ml = snprintf(m, sizeof(m), "HB %s\n", backend_upper);
+        char m[64]; int ml = snprintf(m, sizeof(m), "HB %s %ld\n", backend_upper, g_speed_kmh);
         SOCKET snapshot[MAX_CLIENTS]; int nclients;
         EnterCriticalSection(&g_lock);
         nclients = tcp_client_count;
         memcpy(snapshot, tcp_clients, sizeof(SOCKET) * (size_t)nclients);
         LeaveCriticalSection(&g_lock);
         for (int i = 0; i < nclients; i++) send(snapshot[i], m, ml, 0);
+    }
+    return 0;
+}
+
+/* ETS2 telemetry (nlhans plugin): shared memory "Local\SimTelemetryETS2", speed float @24, plugin rev @8 == 5 */
+static DWORD WINAPI telemetry_thread(LPVOID arg) {
+    (void)arg;
+    HANDLE hmap = NULL; const char *view = NULL;
+    while (1) {
+        if (!view) {
+            hmap = OpenFileMappingA(FILE_MAP_READ, FALSE, "Local\\SimTelemetryETS2");
+            if (hmap) {
+                view = (const char *)MapViewOfFile(hmap, FILE_MAP_READ, 0, 0, 16384);
+                if (view) console_event("[telemetry] ETS2 shared memory attached");
+            }
+            if (!view) { g_speed_kmh = 0; Sleep(1000); continue; }
+        }
+        unsigned int rev = *(const unsigned int *)(view + 8);
+        if (rev == 5) {
+            float spd = *(const float *)(view + 24); /* m/s */
+            g_speed_kmh = (spd >= -2.0f && spd < 150.0f) ? lrint(fabsf(spd) * 3.6f) : 0;
+        } else g_speed_kmh = 0;
+        Sleep(100);
     }
     return 0;
 }
@@ -517,14 +541,15 @@ int main(int argc, char **argv) {
     printf("[bridge] hold phone like a wheel, tap CENTER on phone. Ctrl+C to quit.\n");
     fflush(stdout);
 
-    HANDLE threads[5];
+    HANDLE threads[6];
     threads[0] = CreateThread(NULL, 0, udp_thread, NULL, 0, NULL);
     threads[1] = CreateThread(NULL, 0, beacon_thread, NULL, 0, NULL);
     threads[2] = CreateThread(NULL, 0, tcp_accept_thread, NULL, 0, NULL);
     threads[3] = CreateThread(NULL, 0, hb_thread, NULL, 0, NULL);
     threads[4] = CreateThread(NULL, 0, timer_thread, NULL, 0, NULL);
+    threads[5] = CreateThread(NULL, 0, telemetry_thread, NULL, 0, NULL);
     CreateThread(NULL, 0, stdin_thread, NULL, 0, NULL);
-    for (int i = 0; i < 5; i++) if (threads[i]) CloseHandle(threads[i]);
+    for (int i = 0; i < 6; i++) if (threads[i]) CloseHandle(threads[i]);
     /* bind failures set fatal_error from their listener thread; exit non-zero
        instead of idling forever with a dead listener */
     while (!shutting_down && !fatal_error) Sleep(1000);
