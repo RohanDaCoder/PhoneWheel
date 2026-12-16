@@ -177,6 +177,11 @@ static void apply_locked(ULONGLONG now) {
             int v = s.btn[i] ? 1 : 0;
             if (vjoy_btn_cache[i] != v) { vjoy_btn_cache[i] = v; pSetBtn(v ? TRUE : FALSE, 1, (UCHAR)BTN_VJOY[i]); }
         }
+        /* CAM1-3 are vJoy buttons 16-18: dead until Device 1 is configured with >8 buttons.
+           Also emit keyboard 1/2/3 (ETS2 default camera keys) so cams work whenever the game is focused. */
+        kb_emit(KB_CAM1, s.btn[B_CAM1]);
+        kb_emit(KB_CAM2, s.btn[B_CAM2]);
+        kb_emit(KB_CAM3, s.btn[B_CAM3]);
         return;
     }
     /* keyboard (SendInput) */
