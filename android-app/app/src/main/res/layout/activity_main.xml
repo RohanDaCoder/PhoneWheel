@@ -39,6 +39,10 @@
                 android:background="@drawable/bg_chip" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="5dp" android:paddingBottom="5dp"
                 android:text="⚙" android:textColor="@color/text_secondary" android:textSize="16sp" android:textStyle="bold"
                 android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Open gyro settings and calibration" />
+            <Button android:id="@+id/btnF5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="6dp" android:paddingBottom="6dp"
+                android:text="F5" android:textColor="@color/text_secondary" android:textSize="12sp" android:textStyle="bold"
+                android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="F5 route advisor, hold" />
             <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
             <TextView android:id="@+id/steerReadout" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:gravity="end" android:text="+0.0°" android:textColor="@color/accent" android:textSize="21sp" android:textStyle="bold" android:fontFamily="monospace" />

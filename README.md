@@ -31,7 +31,7 @@ Bridge console shows a live single-line status (steer bar, throttle/brake bars, 
 | Area | Controls |
 |---|---|
 | Bottom-left wheel | Steering display; in **TOUCH** mode drag it around its center (springs back on release) |
-| Center | Link status chip (`● LIVE <mode> <RTT>ms`), big angle readout, CENTER / MODE / STREAM, PC IP + AUTO/MANUAL discovery label |
+| Center | Link status chip (`● LIVE <mode> <RTT>ms`), small F5 chip, big angle readout, CENTER / MODE / STREAM, PC IP + AUTO/MANUAL discovery label |
 | Top-left | HANDBRAKE (red, press to toggle parking brake in game), LIGHT (momentary press) |
 | Top-right | CAM 1/2/3 stack, DIP (flash) + HORN row |
 | Middle-right | Indicators ◀ ⚠ ▶ (hazard = both) |
@@ -56,7 +56,7 @@ Typing an IP manually switches to **MANUAL** (discovery won't override). Bridge 
 **vJoy mode (recommended, analog + focus-independent):**
 1. Install vJoy 2.2.2: https://github.com/BrunnerInnovation/vJoy/releases/download/v2.2.2.0/vJoySetup_v2.2.2.0_Win10_Win11.exe (admin; reboot if prompted)
 2. Enable Device 1 in vJoyConf (axes X/Y/Z/Rx…), then restart the bridge — it auto-detects vJoy
-3. In ETS2 **Options → Controls**, assign once: Steering = vJoy **X**, Throttle = **Z**, Brake = **Rz**; optional buttons per the `BTN_VJOY` table in `bridge-c/main.c` (cam1=1, il=2, ir=3, horn=4, lights=5, dip=6, cam2=7, cam3=8, hz=9, hb=10). Device 1 must be configured with ≥10 buttons (vJoyConf slider, e.g. 16+) or hz/hb silently do nothing; restart bridge + ETS2 after changing it. CAMs are pure vJoy buttons (no keyboard 1/2/3 emission in vJoy mode).
+3. In ETS2 **Options → Controls**, assign once: Steering = vJoy **X**, Throttle = **Z**, Brake = **Rz**; optional buttons per the `BTN_VJOY` table in `bridge-c/main.c` (cam1=1, il=2, ir=3, horn=4, lights=5, dip=6, cam2=7, cam3=8, hz=9, hb=10, f5=11). Device 1 must be configured with ≥10 buttons (vJoyConf slider, e.g. 16+) or hz/hb silently do nothing; restart bridge + ETS2 after changing it. CAMs are pure vJoy buttons (no keyboard 1/2/3 emission in vJoy mode).
 4. Engine start in this profile is **End**; parking brake is **Space** (toggle — watch the dash lamp).
 
 **Keyboard mode (fallback, needs ETS2 focused):** bridge holds A/D steer, W/S pedals (PWM), Space handbrake + configured keys via SendInput (ETS2/SDL ignores posted messages, so no PostMessage backend).
