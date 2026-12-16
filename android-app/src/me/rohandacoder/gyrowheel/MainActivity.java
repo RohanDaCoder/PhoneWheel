@@ -648,7 +648,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         t.setDaemon(true); t.start();
     }
     void startUdpReader(DatagramSocket s) {
-        if (udpReaderStarted) return;
+        // one reader per socket instance: after a flush closes the socket, the re-enabled
+        // sender creates a fresh socket and must get a fresh reader (guard flag was the bug)
         udpReaderStarted = true;
         Thread t = new Thread(() -> {
             byte[] buf = new byte[128];
