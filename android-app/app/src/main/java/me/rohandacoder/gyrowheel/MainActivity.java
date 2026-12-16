@@ -196,7 +196,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                         if (e.getPointerId(i) != touchPointerId) continue;
                         float cur = (float) Math.toDegrees(Math.atan2(e.getY(i) - cy, e.getX(i) - cx));
                         float delta = SteeringMath.wrap180(cur - touchStartPointerDeg);
-                        touchAngleDeg = Math.max(-50f, Math.min(50f, touchStartSteer + delta));
+                        touchAngleDeg = Math.max(-70f, Math.min(70f, touchStartSteer + delta * 0.55f)); // 0.55x drag = less sensitive
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
