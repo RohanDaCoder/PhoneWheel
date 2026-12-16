@@ -150,14 +150,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         autoStatus = findViewById(R.id.autoStatus);
         autoStatus.setText(manualIp ? "MANUAL" : "AUTO · searching…");
 
-        bindIndicator(indLBtn, "il");
-        bindIndicator(indRBtn, "ir");
-        hazardBtn.setOnClickListener(v -> {
-            tap(v);
-            boolean on = !btn.getOrDefault("hz", false);
-            btn.put("hz", on); // single-click toggle, independent of il/ir (bridge ORs hz into both sides)
-            hazardBtn.setSelected(on);
-        });
+        bindMomentary(R.id.btnIndL, "il"); // momentary: on while held, off on release (no toggle)
+        bindMomentary(R.id.btnIndR, "ir");
+        bindMomentary(R.id.btnHazard, "hz");
         bindPedalButton(R.id.btnThrottle, true);
         bindPedalButton(R.id.btnBrake, false);
         bindLights((Button) findViewById(R.id.btnLights));
@@ -296,14 +291,6 @@ public class MainActivity extends Activity implements SensorEventListener {
         } catch (Exception ignored) { /* haptics are cosmetic; never crash */ }
     }
 
-    void bindIndicator(Button b, String key) {
-        b.setOnClickListener(v -> {
-            tap(v);
-            boolean on = !btn.getOrDefault(key, false); // single click toggles this indicator only
-            btn.put(key, on);
-            b.setSelected(on);
-        });
-    }
     boolean dipLatched = false;
     boolean lightsOn = false;
     long lastLightsTapMs = 0, lightsDownMs = 0;
@@ -375,8 +362,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         Button b = findViewById(id);
         b.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) { btn.put(key, true); tap(v); }
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) btn.put(key, false);
+            if (a == MotionEvent.ACTION_DOWN) { btn.put(key, true); b.setSelected(true); tap(v); }
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { btn.put(key, false); b.setSelected(false); }
             return false;
         });
     }
