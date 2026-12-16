@@ -155,9 +155,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         hazardBtn.setOnClickListener(v -> {
             tap(v);
             boolean on = !btn.getOrDefault("hz", false);
-            btn.put("hz", on);
-            btn.put("il", on); btn.put("ir", on); // hazard = both sides flashing in-game
-            syncIndicators();
+            btn.put("hz", on); // single-click toggle, independent of il/ir (bridge ORs hz into both sides)
+            hazardBtn.setSelected(on);
         });
         bindPedalButton(R.id.btnThrottle, true);
         bindPedalButton(R.id.btnBrake, false);
@@ -297,18 +296,12 @@ public class MainActivity extends Activity implements SensorEventListener {
         } catch (Exception ignored) { /* haptics are cosmetic; never crash */ }
     }
 
-    void syncIndicators() {
-        indLBtn.setSelected(btn.getOrDefault("il", false));
-        indRBtn.setSelected(btn.getOrDefault("ir", false));
-        hazardBtn.setSelected(btn.getOrDefault("hz", false));
-    }
     void bindIndicator(Button b, String key) {
         b.setOnClickListener(v -> {
             tap(v);
-            if (btn.getOrDefault("hz", false)) { btn.put("hz", false); btn.put("il", false); btn.put("ir", false); }
-            boolean on = !btn.getOrDefault(key, false);
+            boolean on = !btn.getOrDefault(key, false); // single click toggles this indicator only
             btn.put(key, on);
-            syncIndicators();
+            b.setSelected(on);
         });
     }
     boolean dipLatched = false;
