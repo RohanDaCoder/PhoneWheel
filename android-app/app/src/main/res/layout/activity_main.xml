@@ -5,7 +5,7 @@
     android:padding="10dp">
 
     <!-- ===== LEFT: truck functions ===== -->
-    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35"
         android:orientation="vertical" android:background="@drawable/bg_panel" android:layout_marginEnd="8dp">
 
         <TextView style="@style/PanelTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="TRUCK" />
@@ -28,7 +28,7 @@
     </LinearLayout>
 
     <!-- ===== CENTER: steering ===== -->
-    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2.1"
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.85"
         android:orientation="vertical" android:background="@drawable/bg_panel" android:layout_marginEnd="8dp">
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="6dp">

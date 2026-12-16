@@ -177,7 +177,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         });
         wheelView.setOnTouchListener((v, e) -> {
             if (steerMode != 2) return false; // touch steering only in TOUCH mode
-            float cx = v.getWidth() / 2f, cy = v.getHeight() * 0.88f; // match SteeringView sunk center
+            float cx = v.getWidth() / 2f, cy = v.getHeight() * 0.70f; // match SteeringView center
             int idx = e.getActionIndex();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
