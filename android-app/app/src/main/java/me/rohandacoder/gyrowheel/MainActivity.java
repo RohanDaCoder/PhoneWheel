@@ -98,8 +98,8 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     // speed-sensitive wheel hardness (phone side): heavier + stiffer self-center as speed rises
     float speedFrac() { float f = speedKmh / 80f; if (f < 0f) f = 0f; if (f > 1f) f = 1f; return f; }
-    float touchGain() { return 0.65f * (1f - 0.65f * speedFrac()); } // 0.65 slow -> 0.23 at 80+ km/h: drag farther to turn
-    float speedSpring() { return 0.82f - 0.12f * speedFrac(); }       // 0.82 slow -> 0.70 at 80+ km/h: snaps center faster
+    float touchGain() { return 0.90f * (1f - 0.74f * speedFrac()); } // 0.90 loose at crawl -> 0.23 heavy at 80+ km/h
+    float speedSpring() { return 0.88f - 0.18f * speedFrac(); }       // lazy self-center slow -> 0.70 stiff at 80+ km/h
 
     // ---- gyro bias / drift guard ----
     final float[] gyroBias = {0f, 0f, 0f};       // rad/s, learned in calibration
