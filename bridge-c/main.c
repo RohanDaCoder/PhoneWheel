@@ -48,6 +48,7 @@ static int backend = 0; /* 0=vjoy 1=keyboard 2=dry */
 static const char *backend_name = "vjoy";
 static char backend_upper[16] = "VJOY"; /* wire/display form, mirrors Bun toUpperCase() */
 static int is_tty = 0;
+static int headless = 1; /* default: no console output/status line; pass --console for the live TTY view */
 
 /* vJoy */
 typedef BOOL (WINAPI *PFN_AcquireVJD)(UINT);
@@ -477,7 +478,8 @@ static BOOL WINAPI ctrl_handler(DWORD type) {
     release_all_locked();
     LeaveCriticalSection(&g_lock);
     if (vjoy_ready && pRelinquish) pRelinquish(1);
-    if (is_tty) printf("\r\x1b[K[bridge] shutting down, releasing controls\n");
+    if (headless) { /* silent */ }
+    else if (is_tty) printf("\r\x1b[K[bridge] shutting down, releasing controls\n");
     else puts("[bridge] shutting down, releasing controls");
     fflush(stdout);
     _exit(0);
@@ -512,9 +514,12 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--mode") && i + 1 < argc) mode = argv[++i];
         else if (!strncmp(argv[i], "--mode=", 7)) mode = argv[i] + 7;
+        else if (!strcmp(argv[i], "--console")) headless = 0;
+        else if (!strcmp(argv[i], "--headless")) headless = 1;
     }
     HANDLE hout = GetStdHandle(STD_OUTPUT_HANDLE);
     is_tty = (GetFileType(hout) == FILE_TYPE_CHAR && GetConsoleWindow() != NULL);
+    if (headless) is_tty = 0; /* silences console_event + live status line */
     if (is_tty) { DWORD m = 0; if (GetConsoleMode(hout, &m)) SetConsoleMode(hout, m | 0x0004); /* ENABLE_VIRTUAL_TERMINAL_PROCESSING */
                   SetConsoleOutputCP(65001); /* CP_UTF8 so the UTF-8 box/bar glyphs render instead of mojibake */ }
 
@@ -530,16 +535,18 @@ int main(int argc, char **argv) {
         backend = 0; backend_name = "vjoy";
     } else { /* auto */
         if (vjoy_init()) { backend = 0; backend_name = "vjoy"; }
-        else { printf("[bridge] vJoy unavailable -> keyboard fallback\n"); backend = 1; backend_name = "keyboard"; }
+        else { if (!headless) printf("[bridge] vJoy unavailable -> keyboard fallback\n"); backend = 1; backend_name = "keyboard"; }
     }
     memset(backend_upper, 0, sizeof(backend_upper));
     size_t bi = 0;
     for (; backend_name[bi] && bi + 1 < sizeof(backend_upper); bi++)
         backend_upper[bi] = (char)toupper((unsigned char)backend_name[bi]);
     backend_upper[bi] = '\0';
-    printf("[bridge] output=%s gamePort=%d\n", backend_name, PORT);
-    printf("[bridge] hold phone like a wheel, tap CENTER on phone. Ctrl+C to quit.\n");
-    fflush(stdout);
+    if (!headless) {
+        printf("[bridge] output=%s gamePort=%d\n", backend_name, PORT);
+        printf("[bridge] hold phone like a wheel, tap CENTER on phone. Ctrl+C to quit.\n");
+        fflush(stdout);
+    }
 
     HANDLE threads[6];
     threads[0] = CreateThread(NULL, 0, udp_thread, NULL, 0, NULL);
@@ -548,7 +555,7 @@ int main(int argc, char **argv) {
     threads[3] = CreateThread(NULL, 0, hb_thread, NULL, 0, NULL);
     threads[4] = CreateThread(NULL, 0, timer_thread, NULL, 0, NULL);
     threads[5] = CreateThread(NULL, 0, telemetry_thread, NULL, 0, NULL);
-    CreateThread(NULL, 0, stdin_thread, NULL, 0, NULL);
+    if (!headless) CreateThread(NULL, 0, stdin_thread, NULL, 0, NULL); /* Enter-to-center needs a console */
     for (int i = 0; i < 6; i++) if (threads[i]) CloseHandle(threads[i]);
     /* bind failures set fatal_error from their listener thread; exit non-zero
        instead of idling forever with a dead listener */
