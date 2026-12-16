@@ -1,4 +1,4 @@
-# One-click: phone app (me.rohandacoder.gyrowheel) + adb reverse + Bun bridge
+# One-click: phone app (me.rohandacoder.gyrowheel) + adb reverse + C bridge
 $ErrorActionPreference = 'Continue'
 $root = $PSScriptRoot
 
@@ -16,14 +16,10 @@ adb reverse tcp:42424 tcp:42424 | Out-Null
 adb shell am force-stop me.rohandacoder.gyrowheel
 adb shell am start -n me.rohandacoder.gyrowheel/.MainActivity | Out-Null
 
-Write-Host "Starting bridge..." -ForegroundColor Green
+Write-Host "Starting C bridge..." -ForegroundColor Green
 if (Test-Path "$root\bridge-c\gyrowheel-bridge-c.exe") {
   & "$root\bridge-c\gyrowheel-bridge-c.exe" @args
-} elseif (Test-Path "$root\bridge\gyrowheel-bridge.exe") {
-  & "$root\bridge\gyrowheel-bridge.exe" @args
-} elseif (Get-Command bun -ErrorAction SilentlyContinue) {
-  bun run "$root\bridge\src\index.ts" @args
 } else {
-  Write-Host "bun not found - falling back to legacy python bridge (pc\bridge.py)" -ForegroundColor Yellow
-  python "$root\pc\bridge.py" --cli --mode keyboard
+  Write-Host "C bridge exe not built. Build it with: gcc -O2 -std=c11 -o bridge-c\gyrowheel-bridge-c.exe bridge-c\main.c -lws2_32 -lm" -ForegroundColor Yellow
+  exit 1
 }

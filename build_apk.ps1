@@ -36,6 +36,7 @@ try {
   # align + sign
   & "$bt\zipalign.exe" -f 4 "$build\base.apk" "$build\aligned.apk"
   & "$bt\apksigner.bat" sign --ks $ks --ks-pass pass:android --key-pass pass:android --out "$root\ETS2GyroWheel.apk" "$build\aligned.apk"
+  Remove-Item "$root\ETS2GyroWheel.apk.idsig" -Force -ErrorAction SilentlyContinue
   & "$bt\apksigner.bat" verify --verbose --print-certs "$root\ETS2GyroWheel.apk" | Select-Object -First 12
   Write-Host "BUILT: $root\ETS2GyroWheel.apk"
 } finally { Pop-Location }
