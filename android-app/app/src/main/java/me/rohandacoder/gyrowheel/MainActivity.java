@@ -110,6 +110,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     boolean tiltInvert = true;
     boolean autoHardness = true;   // speed-scaled touch-wheel hardness on/off
     float wheelCenterY = 1.02f;    // steering wheel center, fraction of wheel-view height (1.02 = sunk below panel)
+    float wheelSize = 0.55f;       // steering wheel rim radius, fraction of wheel-view width
     float stillThreshold = 0.08f;                 // rad/s
     boolean calibrating = false;
     long calibStartMs = 0;
@@ -144,6 +145,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         tiltInvert = p.getBoolean("tiltInvert", true);
         autoHardness = p.getBoolean("autoHardness", true);
         wheelCenterY = p.getFloat("wheelCenterY", 1.02f);
+        wheelSize = p.getFloat("wheelSize", 0.55f);
         stillThreshold = p.getFloat("stillThresh", 0.08f);
         gyroBias[0] = p.getFloat("biasX", 0f); gyroBias[1] = p.getFloat("biasY", 0f); gyroBias[2] = p.getFloat("biasZ", 0f);
         for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","cam1","cam2","cam3","f5"}) btn.put(k, false);
@@ -154,6 +156,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         speedReadout = findViewById(R.id.speedReadout);
         wheelView = findViewById(R.id.wheelView);
         wheelView.centerYFrac = wheelCenterY;
+        wheelView.sizeFrac = wheelSize;
         indLBtn = findViewById(R.id.btnIndL);
         indRBtn = findViewById(R.id.btnIndR);
         hazardBtn = findViewById(R.id.btnHazard);
@@ -364,11 +367,15 @@ public class MainActivity extends Activity implements SensorEventListener {
         SeekBar seek = root.findViewById(R.id.seekStill);
         SeekBar wheelYSeek = root.findViewById(R.id.seekWheelY);
         TextView wheelYValue = root.findViewById(R.id.wheelYValue);
+        SeekBar wheelSizeSeek = root.findViewById(R.id.seekWheelSize);
+        TextView wheelSizeValue = root.findViewById(R.id.wheelSizeValue);
         sw.setChecked(driftGuard);
         tiltSw.setChecked(tiltInvert);
         hardSw.setChecked(autoHardness);
         wheelYSeek.setProgress(Math.round(wheelCenterY * 100));
         wheelYValue.setText(Math.round(wheelCenterY * 100) + "%");
+        wheelSizeSeek.setProgress(Math.round(wheelSize * 100));
+        wheelSizeValue.setText(Math.round(wheelSize * 100) + "%");
         seek.setProgress(Math.round(stillThreshold * 1000));
         dlgStillValue.setText(String.format(Locale.US, "%.2f rad/s", stillThreshold));
         dlgBiasText.setText(biasText());
@@ -399,6 +406,18 @@ public class MainActivity extends Activity implements SensorEventListener {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("wheelCenterY", wheelCenterY).apply();
             }
         });
+        wheelSizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
+                wheelSize = pr / 100f;
+                wheelView.sizeFrac = wheelSize;
+                wheelView.postInvalidate();
+                wheelSizeValue.setText(pr + "%");
+            }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("wheelSize", wheelSize).apply();
+            }
+        });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
                 stillThreshold = pr / 1000f;
@@ -420,12 +439,14 @@ public class MainActivity extends Activity implements SensorEventListener {
             ((Button) findViewById(R.id.btnDipper)).setSelected(false);
             gyroBias[0] = gyroBias[1] = gyroBias[2] = 0f;
             driftGuard = true; stillThreshold = 0.08f; wheelMode = true;
-            autoHardness = true; wheelCenterY = 1.02f; wheelView.centerYFrac = wheelCenterY; wheelView.postInvalidate();
+            autoHardness = true; wheelCenterY = 1.02f; wheelView.centerYFrac = wheelCenterY;
+            wheelSize = 0.55f; wheelView.sizeFrac = wheelSize; wheelView.postInvalidate();
             targetIp = "127.0.0.1"; manualIp = false; throttle = brake = 0f;
             if (autoStatus != null) autoStatus.setText("AUTO · searching…");
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
             sw.setChecked(true); tiltSw.setChecked(true); tiltInvert = true; seek.setProgress(80);
             hardSw.setChecked(true); wheelYSeek.setProgress(102); wheelYValue.setText("102%");
+            wheelSizeSeek.setProgress(55); wheelSizeValue.setText("55%");
             throttle = brake = 0f;
             ipEdit.setText(targetIp);
             if (dlgBiasText != null) dlgBiasText.setText(biasText());
