@@ -22,9 +22,9 @@ static const double SMOOTH_ALPHA = 0.4;
 static const int PORT = 42424, BEACON_PORT = 42425;
 
 /* buttons: index, phone key, vJoy button id */
-enum { B_HB, B_IL, B_IR, B_HZ, B_HORN, B_LIGHTS, B_DIP, B_GEARUP, B_GEARDN, B_CRUUP, B_CRUDN, B_CRUISE, B_ENG, B_MAP, B_WIPER, B_COUNT };
-static const char *BTN_NAMES[B_COUNT] = {"hb","il","ir","hz","horn","lights","dip","gearUp","gearDn","cruiseUp","cruiseDn","cruise","eng","map","wiper"};
-static const int BTN_VJOY[B_COUNT]    = {1, 2, 3, 13, 4, 5, 14, 6, 7, 8, 9, 15, 10, 11, 12};
+enum { B_HB, B_IL, B_IR, B_HZ, B_HORN, B_LIGHTS, B_DIP, B_MAP, B_WIPER, B_COUNT };
+static const char *BTN_NAMES[B_COUNT] = {"hb","il","ir","hz","horn","lights","dip","map","wiper"};
+static const int BTN_VJOY[B_COUNT]    = {1, 2, 3, 13, 4, 5, 14, 11, 12};
 
 /* ---------------- state (guarded by g_lock) ---------------- */
 static CRITICAL_SECTION g_lock;
@@ -63,14 +63,11 @@ static int vjoy_ready = 0;
 
 /* keyboard backend state */
 static int kb_held[32];
-static int kb_prev_btn[B_COUNT];
-static ULONGLONG kb_pulse_until[B_COUNT];
 enum { KB_L, KB_R, KB_THR, KB_BRK, KB_HB, KB_IL, KB_IR, KB_HORN, KB_LIGHTS, KB_DIP,
-       KB_GEARUP, KB_GEARDN, KB_CRUUP, KB_CRUDN, KB_CRUISE, KB_ENG, KB_MAP, KB_WIPER, KB_N };
+       KB_MAP, KB_WIPER, KB_N };
 static const unsigned short KB_SCAN[KB_N] = {
     0x1E /*A*/, 0x20 /*D*/, 0x11 /*W*/, 0x1F /*S*/, 0x39 /*SPACE*/, 0x2C /*Z*/, 0x2D /*X*/,
-    0x23 /*H*/, 0x26 /*L*/, 0x1B /*]*/, 0x12 /*E*/, 0x10 /*Q*/, 0x13 /*R*/, 0x21 /*F*/,
-    0x24 /*J*/, 0x2E /*C*/, 0x32 /*M*/, 0x2F /*V*/ };
+    0x23 /*H*/, 0x26 /*L*/, 0x1B /*]*/, 0x32 /*M*/, 0x2F /*V*/ };
 
 /* TCP clients (guarded by g_lock) */
 #define MAX_CLIENTS 16
@@ -195,18 +192,8 @@ static void apply_locked(ULONGLONG now) {
         kb_emit(KB_HORN, s.btn[B_HORN]);
         kb_emit(KB_LIGHTS, s.btn[B_LIGHTS]);
         kb_emit(KB_DIP, s.btn[B_DIP]);
-        kb_emit(KB_CRUISE, s.btn[B_CRUISE]);
-        kb_emit(KB_ENG, s.btn[B_ENG]);
         kb_emit(KB_MAP, s.btn[B_MAP]);
         kb_emit(KB_WIPER, s.btn[B_WIPER]);
-        static const int pulse_idx[4] = {B_GEARUP, B_GEARDN, B_CRUUP, B_CRUDN};
-        static const int pulse_kb[4]  = {KB_GEARUP, KB_GEARDN, KB_CRUUP, KB_CRUDN};
-        for (int i = 0; i < 4; i++) {
-            int b = pulse_idx[i];
-            if (s.btn[b] && !kb_prev_btn[b]) kb_pulse_until[b] = now + 70;
-            kb_prev_btn[b] = s.btn[b];
-            kb_emit(pulse_kb[i], now < kb_pulse_until[b]);
-        }
     }
 }
 

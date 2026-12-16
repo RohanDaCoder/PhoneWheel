@@ -136,7 +136,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         tiltInvert = p.getBoolean("tiltInvert", true);
         stillThreshold = p.getFloat("stillThresh", 0.08f);
         gyroBias[0] = p.getFloat("biasX", 0f); gyroBias[1] = p.getFloat("biasY", 0f); gyroBias[2] = p.getFloat("biasZ", 0f);
-        for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","map","eng","wiper","gearUp","gearDn","cruiseUp","cruiseDn","cruise"}) btn.put(k, false);
+        for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","map","wiper"}) btn.put(k, false);
 
         steerReadout = findViewById(R.id.steerReadout);
         linkStatus = findViewById(R.id.linkStatus);
@@ -165,13 +165,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         bindFlash((Button) findViewById(R.id.btnDipper));
         bindToggle(R.id.btnWiper, "wiper");
         bindToggle(R.id.btnMap, "map");
-        bindToggle(R.id.btnEng, "eng");
         bindMomentary(R.id.btnHorn, "horn");
-        bindMomentary(R.id.btnGearUp, "gearUp");
-        bindMomentary(R.id.btnGearDn, "gearDn");
-        bindMomentary(R.id.btnCruiseUp, "cruiseUp");
-        bindMomentary(R.id.btnCruiseDn, "cruiseDn");
-        bindToggle(R.id.btnCruiseToggle, "cruise");
         bindMomentary(R.id.btnHandbrake, "hb");
 
         Button modeBtn = findViewById(R.id.btnMode);
