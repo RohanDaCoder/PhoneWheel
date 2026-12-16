@@ -136,7 +136,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         tiltInvert = p.getBoolean("tiltInvert", true);
         stillThreshold = p.getFloat("stillThresh", 0.08f);
         gyroBias[0] = p.getFloat("biasX", 0f); gyroBias[1] = p.getFloat("biasY", 0f); gyroBias[2] = p.getFloat("biasZ", 0f);
-        for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","map","wiper"}) btn.put(k, false);
+        for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","map","wiper","cam1","cam2","cam3"}) btn.put(k, false);
 
         steerReadout = findViewById(R.id.steerReadout);
         linkStatus = findViewById(R.id.linkStatus);
@@ -160,6 +160,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         bindToggle(R.id.btnWiper, "wiper");
         bindToggle(R.id.btnMap, "map");
         bindMomentary(R.id.btnHorn, "horn");
+        bindMomentary(R.id.btnCam1, "cam1");
+        bindMomentary(R.id.btnCam2, "cam2");
+        bindMomentary(R.id.btnCam3, "cam3");
         bindMomentary(R.id.btnHandbrake, "hb");
 
         Button modeBtn = findViewById(R.id.btnMode);

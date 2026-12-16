@@ -58,6 +58,12 @@
             android:textColor="@color/text_secondary" android:textSize="11sp" />
         <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
 
+        <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp">
+            <Button android:id="@+id/btnCam1" style="@style/RowButton" android:text="CAM 1" android:contentDescription="Camera 1, hold" />
+            <Button android:id="@+id/btnCam2" style="@style/RowButton" android:text="CAM 2" android:contentDescription="Camera 2, hold" />
+            <Button android:id="@+id/btnCam3" style="@style/RowButton" android:text="CAM 3" android:contentDescription="Camera 3, hold" />
+        </LinearLayout>
+
         <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp">
             <Button android:id="@+id/btnCenter" style="@style/RowButton" android:text="◎ CENTER"
                 android:background="@drawable/bg_btn_primary" android:textColor="#FFFFFF" android:textSize="14sp" android:contentDescription="Center steering" />
