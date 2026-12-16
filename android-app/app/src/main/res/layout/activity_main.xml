@@ -14,13 +14,9 @@
             android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
             <Button android:id="@+id/btnLights" style="@style/RowButton" android:text="LIGHT" android:textSize="11sp"
                 android:drawableStart="@drawable/ic_light" android:contentDescription="Lights, double-click for high beam latch" />
-            <Button android:id="@+id/btnDipper" style="@style/RowButton" android:text="DIP" android:textSize="11sp"
-                android:drawableStart="@drawable/ic_dip" android:contentDescription="Dipper flash, hold" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal"
             android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
-            <Button android:id="@+id/btnHorn" style="@style/RowButton" android:text="HORN" android:textSize="11sp"
-                android:drawableStart="@drawable/ic_horn" android:contentDescription="Horn, hold" />
             <Button android:id="@+id/btnWiper" style="@style/RowButton" android:text="WIPER" android:textSize="11sp"
                 android:drawableStart="@drawable/ic_wiper" android:contentDescription="Wiper" />
         </LinearLayout>
@@ -84,18 +80,25 @@
     <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.15"
         android:orientation="vertical" android:background="@drawable/bg_panel">
 
-        <Button android:id="@+id/btnHandbrake" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        <Button android:id="@+id/btnHandbrake" android:layout_width="match_parent" android:layout_height="52dp"
             android:layout_marginStart="9dp" android:layout_marginEnd="9dp" android:layout_marginTop="9dp" android:layout_marginBottom="4dp"
-            android:background="@drawable/bg_btn_danger" android:text="HANDBRAKE" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold"
+            android:background="@drawable/bg_btn_danger" android:text="HANDBRAKE" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold"
             android:letterSpacing="0.14" android:minWidth="0dp" android:minHeight="0dp" android:stateListAnimator="@null" android:contentDescription="Handbrake, hold" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal"
+        <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal"
+            android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <Button android:id="@+id/btnDipper" style="@style/RowButton" android:text="DIP" android:textSize="11sp"
+                android:drawableStart="@drawable/ic_dip" android:contentDescription="Dipper flash, hold" />
+            <Button android:id="@+id/btnHorn" style="@style/RowButton" android:text="HORN" android:textSize="11sp"
+                android:drawableStart="@drawable/ic_horn" android:contentDescription="Horn, hold" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal"
             android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="3dp" android:paddingBottom="3dp">
             <Button android:id="@+id/btnIndL" style="@style/RowButton" android:text=""
-                android:drawableStart="@drawable/ic_indicator_left" android:contentDescription="Left indicator" />
+                android:drawableStart="@drawable/ic_indicator_left" android:contentDescription="Left indicator, hold" />
             <Button android:id="@+id/btnHazard" style="@style/RowButton" android:text=""
-                android:drawableStart="@drawable/ic_hazard" android:contentDescription="Hazard warning lights" />
+                android:drawableStart="@drawable/ic_hazard" android:contentDescription="Hazard warning lights, hold" />
             <Button android:id="@+id/btnIndR" style="@style/RowButton" android:text=""
-                android:drawableStart="@drawable/ic_indicator_right" android:contentDescription="Right indicator" />
+                android:drawableStart="@drawable/ic_indicator_right" android:contentDescription="Right indicator, hold" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="68dp" android:orientation="horizontal"
