@@ -293,7 +293,6 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     boolean dipLatched = false;
-    boolean lightsOn = false;
     long lastLightsTapMs = 0, lightsDownMs = 0;
     boolean lightsWasDouble = false;
     /** DIPPER button: flash high beam while held; release returns to latched state (from LIGHTS double-click). */
@@ -311,7 +310,8 @@ public class MainActivity extends Activity implements SensorEventListener {
             return false;
         });
     }
-    /** LIGHTS button: single click toggles lights; double-click toggles high-beam (dipper) latch. */
+    /** LIGHTS button: momentary press (no app-side toggle; ETS2 toggles lights itself).
+        Double-click toggles the high-beam (dipper) latch. */
     void bindLights(Button b) {
         b.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
@@ -319,19 +319,20 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (a == MotionEvent.ACTION_DOWN) {
                 lightsWasDouble = (now - lastLightsTapMs) < 350;
                 lightsDownMs = now;
+                btn.put("lights", true);
+                b.setSelected(true);
                 tap(v);
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                btn.put("lights", false);
                 if (lightsWasDouble) {
                     dipLatched = !dipLatched;
                     btn.put("dip", dipLatched);
                     lastLightsTapMs = 0;
                     buzz(80);
                 } else {
-                    lightsOn = !lightsOn;
-                    btn.put("lights", lightsOn);
                     lastLightsTapMs = lightsDownMs;
                 }
-                b.setSelected(lightsOn || dipLatched);
+                b.setSelected(dipLatched);
             }
             return false;
         });
@@ -423,7 +424,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         root.findViewById(R.id.btnReset).setOnClickListener(v -> {
             calibrating = false;
             dipLatched = false; btn.put("dip", false);
-            lightsOn = false; btn.put("lights", false);
+            btn.put("lights", false);
             ((Button) findViewById(R.id.btnLights)).setSelected(false);
             ((Button) findViewById(R.id.btnDipper)).setSelected(false);
             gyroBias[0] = gyroBias[1] = gyroBias[2] = 0f;
