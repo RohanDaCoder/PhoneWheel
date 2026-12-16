@@ -114,8 +114,11 @@ static void snapshot_locked(Snap *s) {
     double deg = conn ? raw_steer - center_offset : 0;
     double ad = fabs(deg);
     double t = 0;
-    if (raw_touch) t = (conn ? raw_steer : 0) * CFG_SENS / CFG_MAXDEG; /* touch: no deadzone/offset */
-    else if (ad >= CFG_DEADZONE) t = (deg - (deg > 0 ? CFG_DEADZONE : -CFG_DEADZONE)) * CFG_SENS / CFG_MAXDEG;
+    /* speed-sensitive steering hardness: full agility slow, 0.35x at 80+ km/h */
+    double spdFrac = g_speed_kmh / 80.0; if (spdFrac < 0) spdFrac = 0; if (spdFrac > 1) spdFrac = 1;
+    double sens = CFG_SENS * (1.0 - 0.65 * spdFrac);
+    if (raw_touch) t = (conn ? raw_steer : 0) * sens / CFG_MAXDEG; /* touch: no deadzone/offset */
+    else if (ad >= CFG_DEADZONE) t = (deg - (deg > 0 ? CFG_DEADZONE : -CFG_DEADZONE)) * sens / CFG_MAXDEG;
     if (t > 1) t = 1;
     if (t < -1) t = -1;
     s->steer_norm = t;
