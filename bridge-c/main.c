@@ -81,6 +81,7 @@ static int tcp_client_count = 0;
 
 /* ---------------- console live line ---------------- */
 static void console_event(const char *msg) {
+    if (headless) return;
     if (is_tty) { printf("\r\x1b[K%s\n", msg); fflush(stdout); }
     else { puts(msg); fflush(stdout); }
 }
