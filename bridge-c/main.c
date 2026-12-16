@@ -17,7 +17,7 @@
 #include <time.h>
 
 /* ---------------- tunables (mirror bridge/config.json) ---------------- */
-static const double CFG_SENS = 0.9, CFG_DEADZONE = 3.0, CFG_MAXDEG = 45.0;
+static const double CFG_SENS = 0.75, CFG_DEADZONE = 3.0, CFG_MAXDEG = 45.0;
 static const double SMOOTH_ALPHA = 0.4;
 static const int PORT = 42424, BEACON_PORT = 42425;
 

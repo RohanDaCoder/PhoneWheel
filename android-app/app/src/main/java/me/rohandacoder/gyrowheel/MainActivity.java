@@ -193,7 +193,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                         float cur = (float) Math.toDegrees(Math.atan2(e.getY(i) - cy, e.getX(i) - cx));
                         float step = SteeringMath.wrap180(cur - touchStartPointerDeg); // incremental, follows finger exactly
                         touchStartPointerDeg = cur;
-                        touchAngleDeg = Math.max(-90f, Math.min(90f, touchAngleDeg + step));
+                        touchAngleDeg = Math.max(-90f, Math.min(90f, touchAngleDeg + step * 0.65f));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
