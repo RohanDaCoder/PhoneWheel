@@ -1,4 +1,4 @@
-package me.rohandacoder.gyrowheel;
+package me.rohandacoder.gyrowheel.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;

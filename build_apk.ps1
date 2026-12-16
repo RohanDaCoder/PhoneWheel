@@ -17,12 +17,12 @@ if (-not (Test-Path $ks)) {
 Push-Location $root
 try {
   # compile resources + manifest -> base apk skeleton
-  & "$bt\aapt2.exe" compile --dir "android-app\res" -o "$build\res.zip"
-  & "$bt\aapt2.exe" link -o "$build\base.apk" -I $androidJar --manifest "android-app\AndroidManifest.xml" "$build\res.zip" --min-sdk-version 26 --target-sdk-version 34 --java "$build\gen"
+  & "$bt\aapt2.exe" compile --dir "android-app\app\src\main\res" -o "$build\res.zip"
+  & "$bt\aapt2.exe" link -o "$build\base.apk" -I $androidJar --manifest "android-app\app\src\main\AndroidManifest.xml" "$build\res.zip" --min-sdk-version 26 --target-sdk-version 34 --java "$build\gen"
   # compile java (app + generated R)
   New-Item -ItemType Directory -Force "$build\classes" | Out-Null
   $rjava = Get-ChildItem "$build\gen" -Recurse -Filter *.java | ForEach-Object FullName
-  & javac -source 17 -target 17 -cp $androidJar -d "$build\classes" "android-app\src\me\rohandacoder\gyrowheel\MainActivity.java" "android-app\src\me\rohandacoder\gyrowheel\SteeringView.java" $rjava
+  & javac -source 17 -target 17 -cp $androidJar -d "$build\classes" "android-app\app\src\main\java\me\rohandacoder\gyrowheel\MainActivity.java" "android-app\app\src\main\java\me\rohandacoder\gyrowheel\ui\SteeringView.java" "android-app\app\src\main\java\me\rohandacoder\gyrowheel\steering\SteeringMath.java" $rjava
   # jar -> dex
   Push-Location "$build\classes"
   & jar cf "$build\classes.jar" .

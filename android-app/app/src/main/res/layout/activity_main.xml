@@ -39,7 +39,7 @@
                 android:drawableStart="@drawable/ic_map" android:contentDescription="Map" />
         </LinearLayout>
 
-        <me.rohandacoder.gyrowheel.SteeringView android:id="@+id/wheelView"
+        <me.rohandacoder.gyrowheel.ui.SteeringView android:id="@+id/wheelView"
             android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:layout_marginBottom="6dp"
             android:contentDescription="Steering wheel, drag to steer in TOUCH mode" />

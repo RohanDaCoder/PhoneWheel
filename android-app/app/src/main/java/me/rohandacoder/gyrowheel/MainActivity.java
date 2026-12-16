@@ -1,5 +1,8 @@
 package me.rohandacoder.gyrowheel;
 
+import me.rohandacoder.gyrowheel.steering.SteeringMath;
+import me.rohandacoder.gyrowheel.ui.SteeringView;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -198,7 +201,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                     for (int i = 0; i < e.getPointerCount(); i++) {
                         if (e.getPointerId(i) != touchPointerId) continue;
                         float cur = (float) Math.toDegrees(Math.atan2(e.getY(i) - cy, e.getX(i) - cx));
-                        float delta = wrap180(cur - touchStartPointerDeg);
+                        float delta = SteeringMath.wrap180(cur - touchStartPointerDeg);
                         touchAngleDeg = Math.max(-50f, Math.min(50f, touchStartSteer + delta));
                     }
                     return true;
@@ -513,22 +516,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (dlgBiasText != null) dlgBiasText.setText(biasText());
     }
 
-    // ---------------- sensors ----------------
-    static float[] quatFromRotationVector(float[] v) {
-        float w2 = 1f - (v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
-        return new float[]{w2 > 0 ? (float) Math.sqrt(w2) : 0f, v[0], v[1], v[2]};
-    }
-    static float[] qMul(float[] a, float[] b) {
-        return new float[]{
-            a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],
-            a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],
-            a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],
-            a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]};
-    }
-    static float[] qConj(float[] q){ return new float[]{q[0],-q[1],-q[2],-q[3]}; }
-    static float yawZ(float[] q){ return (float) Math.toDegrees(Math.atan2(2*(q[0]*q[3]+q[1]*q[2]), 1-2*(q[2]*q[2]+q[3]*q[3]))); }
-    static float rollX(float[] q){ return (float) Math.toDegrees(Math.atan2(2*(q[0]*q[1]+q[2]*q[3]), 1-2*(q[1]*q[1]+q[2]*q[2]))); }
-    static float wrap180(float a){ while(a>180) a-=360; while(a<-180) a+=360; return a; }
+    // ---------------- sensors (quaternion math in steering/SteeringMath) ----------------
 
     /** nlerp qRef toward qCur by small alpha (drift guard slew toward zero). */
     void slewRefTowardCur(float alpha) {
@@ -599,7 +587,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             onGyroSample(e.values[0], e.values[1], e.values[2]);
             return;
         }
-        float[] q = quatFromRotationVector(e.values);
+        float[] q = SteeringMath.quatFromRotationVector(e.values);
         float a;
         long now = SystemClock.elapsedRealtime();
         synchronized (this) {
@@ -611,10 +599,10 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (driftGuard && !calibrating && still && stillSinceMs > 0 && now - stillSinceMs > STILL_HOLD_MS) {
                 slewRefTowardCur(0.008f);
             }
-            float roll = rollX(qMul(q, qConj(qRef)));
-            float raw = wrap180(steerMode == 0 ? yawZ(qMul(q, qConj(qRef))) : (tiltInvert ? -roll : roll));
+            float roll = SteeringMath.rollX(SteeringMath.qMul(q, SteeringMath.qConj(qRef)));
+            float raw = SteeringMath.wrap180(steerMode == 0 ? SteeringMath.yawZ(SteeringMath.qMul(q, SteeringMath.qConj(qRef))) : (tiltInvert ? -roll : roll));
             // spike rejection: magnetic/fusion jumps show as huge one-sample leaps; hold last good angle.
-            float jump = Math.abs(wrap180(raw - lastRawDeg));
+            float jump = Math.abs(SteeringMath.wrap180(raw - lastRawDeg));
             if (jump > 45f && spikeStreak < 10) {
                 spikeStreak++;
                 a = angleDeg;

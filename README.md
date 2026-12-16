@@ -90,7 +90,7 @@ Signing key lives in `signing/debug.keystore` (gitignored — back it up; losing
 ## Layout
 
 ```
-android-app/   res/ (layout, drawables/vector icons, themes) · src/me/rohandacoder/gyrowheel/ (MainActivity, SteeringView)
+android-app/   app/src/main/ (AndroidManifest.xml, res/: layout, drawables/vector icons, themes) · java/me/rohandacoder/gyrowheel/ (MainActivity, ui/SteeringView, steering/SteeringMath)
 bridge/        src/index.ts (listeners, dashboard, live console line) · protocol.ts · vjoy.ts · keyboard.ts · config.json
 bridge-c/      main.c (single-file C bridge, Winsock + vJoy FFI, no HTTP server)
 pc/            bridge.py (legacy Python fallback: steering + handbrake only)
