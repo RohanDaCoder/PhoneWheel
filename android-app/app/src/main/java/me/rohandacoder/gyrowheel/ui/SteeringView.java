@@ -10,6 +10,7 @@ import android.view.View;
 /** Steering wheel visualization: rotating rim/spokes, fixed scale ticks, deflection arc. */
 public class SteeringView extends View {
     float angle = 0;
+    public float centerYFrac = 1.02f; // fraction of view height; >1 sinks center below bottom edge
     final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG), spoke = new Paint(Paint.ANTI_ALIAS_FLAG),
             tick = new Paint(Paint.ANTI_ALIAS_FLAG), arc = new Paint(Paint.ANTI_ALIAS_FLAG),
             hub = new Paint(Paint.ANTI_ALIAS_FLAG), hubRing = new Paint(Paint.ANTI_ALIAS_FLAG),
@@ -44,7 +45,7 @@ public class SteeringView extends View {
     @Override protected void onDraw(Canvas cv) {
         super.onDraw(cv);
         float cx = getWidth() / 2f;
-        float cy = getHeight() * 1.02f; // center sunk just below bottom edge: only upper arc visible
+        float cy = getHeight() * centerYFrac; // center sunk just below bottom edge: only upper arc visible
         float r = getWidth() * 0.55f;
         for (int d = -50; d <= 50; d += 10) {
             double rad = Math.toRadians(-90 + d);

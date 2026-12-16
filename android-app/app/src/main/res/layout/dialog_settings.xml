@@ -31,6 +31,22 @@
         android:text="Invert tilt steering (TILT mode direction)"
         android:textColor="@color/text_primary" android:textSize="13sp" />
 
+    <Switch android:id="@+id/switchHardness" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:text="Auto steering hardness — wheel gets heavier/stiffer with speed (TOUCH mode)"
+        android:textColor="@color/text_primary" android:textSize="13sp" />
+
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+        android:text="STEERING WHEEL POSITION" android:textColor="@color/text_secondary" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <SeekBar android:id="@+id/seekWheelY" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:max="120" android:min="55" android:progress="102" />
+        <TextView android:id="@+id/wheelYValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:text="102%" android:textColor="@color/accent" android:textSize="12sp" android:fontFamily="monospace" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Wheel center height in its panel. 100% = panel bottom edge; higher sinks it further (only upper arc shows), lower raises the whole wheel into view."
+        android:textColor="@color/text_secondary" android:textSize="11sp" />
+
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp"
         android:text="STILLNESS THRESHOLD" android:textColor="@color/text_secondary" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">

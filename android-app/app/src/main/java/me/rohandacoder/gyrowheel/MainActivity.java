@@ -97,7 +97,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     long lastUiMs = 0;
 
     // speed-sensitive wheel hardness (phone side): heavier + stiffer self-center as speed rises
-    float speedFrac() { float f = speedKmh / 80f; if (f < 0f) f = 0f; if (f > 1f) f = 1f; return f; }
+    float speedFrac() { if (!autoHardness) return 0f; float f = speedKmh / 80f; if (f < 0f) f = 0f; if (f > 1f) f = 1f; return f; }
     float touchGain() { return 0.90f * (1f - 0.74f * speedFrac()); } // 0.90 loose at crawl -> 0.23 heavy at 80+ km/h
     float speedSpring() { return 0.88f - 0.18f * speedFrac(); }       // lazy self-center slow -> 0.70 stiff at 80+ km/h
 
@@ -108,6 +108,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     long stillSinceMs = -1;
     boolean driftGuard = true;
     boolean tiltInvert = true;
+    boolean autoHardness = true;   // speed-scaled touch-wheel hardness on/off
+    float wheelCenterY = 1.02f;    // steering wheel center, fraction of wheel-view height (1.02 = sunk below panel)
     float stillThreshold = 0.08f;                 // rad/s
     boolean calibrating = false;
     long calibStartMs = 0;
@@ -140,6 +142,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         throttle = p.getFloat("thr", 0f); brake = p.getFloat("brk", 0f);
         driftGuard = p.getBoolean("driftGuard", true);
         tiltInvert = p.getBoolean("tiltInvert", true);
+        autoHardness = p.getBoolean("autoHardness", true);
+        wheelCenterY = p.getFloat("wheelCenterY", 1.02f);
         stillThreshold = p.getFloat("stillThresh", 0.08f);
         gyroBias[0] = p.getFloat("biasX", 0f); gyroBias[1] = p.getFloat("biasY", 0f); gyroBias[2] = p.getFloat("biasZ", 0f);
         for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","cam1","cam2","cam3","f5"}) btn.put(k, false);
@@ -149,6 +153,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         centerAngle = findViewById(R.id.centerAngle);
         speedReadout = findViewById(R.id.speedReadout);
         wheelView = findViewById(R.id.wheelView);
+        wheelView.centerYFrac = wheelCenterY;
         indLBtn = findViewById(R.id.btnIndL);
         indRBtn = findViewById(R.id.btnIndR);
         hazardBtn = findViewById(R.id.btnHazard);
@@ -184,7 +189,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         });
         wheelView.setOnTouchListener((v, e) -> {
             if (steerMode != 2) return false; // touch steering only in TOUCH mode
-            float cx = v.getWidth() / 2f, cy = v.getHeight() * 1.02f; // match SteeringView sunk center
+            float cx = v.getWidth() / 2f, cy = v.getHeight() * wheelCenterY; // match SteeringView center
             int idx = e.getActionIndex();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -355,9 +360,15 @@ public class MainActivity extends Activity implements SensorEventListener {
         dlgCalibBtn = root.findViewById(R.id.btnCalibrate);
         Switch sw = root.findViewById(R.id.switchDriftGuard);
         Switch tiltSw = root.findViewById(R.id.switchTiltInvert);
+        Switch hardSw = root.findViewById(R.id.switchHardness);
         SeekBar seek = root.findViewById(R.id.seekStill);
+        SeekBar wheelYSeek = root.findViewById(R.id.seekWheelY);
+        TextView wheelYValue = root.findViewById(R.id.wheelYValue);
         sw.setChecked(driftGuard);
         tiltSw.setChecked(tiltInvert);
+        hardSw.setChecked(autoHardness);
+        wheelYSeek.setProgress(Math.round(wheelCenterY * 100));
+        wheelYValue.setText(Math.round(wheelCenterY * 100) + "%");
         seek.setProgress(Math.round(stillThreshold * 1000));
         dlgStillValue.setText(String.format(Locale.US, "%.2f rad/s", stillThreshold));
         dlgBiasText.setText(biasText());
@@ -371,6 +382,22 @@ public class MainActivity extends Activity implements SensorEventListener {
             tiltInvert = on;
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("tiltInvert", on).apply();
             center(); // re-zero so flipping direction doesn't jump
+        });
+        hardSw.setOnCheckedChangeListener((b, on) -> {
+            autoHardness = on;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("autoHardness", on).apply();
+        });
+        wheelYSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
+                wheelCenterY = pr / 100f;
+                wheelView.centerYFrac = wheelCenterY;
+                wheelView.postInvalidate();
+                wheelYValue.setText(pr + "%");
+            }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("wheelCenterY", wheelCenterY).apply();
+            }
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
@@ -393,10 +420,12 @@ public class MainActivity extends Activity implements SensorEventListener {
             ((Button) findViewById(R.id.btnDipper)).setSelected(false);
             gyroBias[0] = gyroBias[1] = gyroBias[2] = 0f;
             driftGuard = true; stillThreshold = 0.08f; wheelMode = true;
+            autoHardness = true; wheelCenterY = 1.02f; wheelView.centerYFrac = wheelCenterY; wheelView.postInvalidate();
             targetIp = "127.0.0.1"; manualIp = false; throttle = brake = 0f;
             if (autoStatus != null) autoStatus.setText("AUTO · searching…");
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
             sw.setChecked(true); tiltSw.setChecked(true); tiltInvert = true; seek.setProgress(80);
+            hardSw.setChecked(true); wheelYSeek.setProgress(102); wheelYValue.setText("102%");
             throttle = brake = 0f;
             ipEdit.setText(targetIp);
             if (dlgBiasText != null) dlgBiasText.setText(biasText());
