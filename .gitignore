@@ -1,4 +1,5 @@
 build/
+signing/
 bridge/*.exe
 node_modules/
 __pycache__/

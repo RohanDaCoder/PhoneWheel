@@ -7,7 +7,9 @@ $build = Join-Path $root 'build'
 New-Item -ItemType Directory -Force $build | Out-Null
 
 # keytool debug key
-$ks = Join-Path $build 'debug.keystore'
+$signing = Join-Path $root 'signing'
+New-Item -ItemType Directory -Force $signing | Out-Null
+$ks = Join-Path $signing 'debug.keystore'
 if (-not (Test-Path $ks)) {
   & keytool -genkeypair -keystore $ks -storepass android -keypass android -alias debug -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 }
