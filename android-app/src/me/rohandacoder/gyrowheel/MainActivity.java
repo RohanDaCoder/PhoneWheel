@@ -9,6 +9,8 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.HapticFeedbackConstants;
 import android.os.SystemClock;
 import android.os.Vibrator;
@@ -78,6 +80,17 @@ public class MainActivity extends Activity implements SensorEventListener {
     boolean udpReaderStarted = false;
     boolean manualIp = false;
     TextView autoStatus;
+    boolean resumed = false;
+    final Handler uiHandler = new Handler(Looper.getMainLooper());
+    final Runnable touchTicker = new Runnable() {
+        @Override public void run() {
+            if (steerMode != 2 || !resumed) return;
+            if (!touchActive) { touchAngleDeg *= 0.82f; if (Math.abs(touchAngleDeg) < 0.05f) touchAngleDeg = 0f; }
+            updateDisp(touchAngleDeg);
+            updateStatusUi(SystemClock.elapsedRealtime());
+            uiHandler.postDelayed(this, 16);
+        }
+    };
     long lastUiMs = 0;
 
     // ---- gyro bias / drift guard ----
@@ -167,6 +180,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             modeBtn.setText(modeLabel());
             p.edit().putInt("modeIdx", steerMode).putBoolean("wheelMode", wheelMode).apply();
             center();
+            applySteerMode();
         });
         wheelView.setOnTouchListener((v, e) -> {
             if (steerMode != 2) return false; // touch steering only in TOUCH mode
@@ -526,7 +540,61 @@ public class MainActivity extends Activity implements SensorEventListener {
         n = (float) Math.sqrt(n); if (n > 1e-9) for (int i = 0; i < 4; i++) qRef[i] /= n;
     }
 
+    void registerSensors() {
+        Sensor rv = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+        if (rv == null) rv = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if (rv != null) sensorManager.registerListener(this, rv, SensorManager.SENSOR_DELAY_FASTEST);
+        else steerReadout.setText("NO SENSOR");
+        Sensor gyro = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        if (gyro != null) sensorManager.registerListener(this, gyro, SensorManager.SENSOR_DELAY_FASTEST);
+    }
+    void unregisterSensors() { if (sensorManager != null) sensorManager.unregisterListener(this); }
+    /** TOUCH mode: gyro fully disabled (no sensors, no deadzone/calibration/drift-guard); ticker drives UI. */
+    void applySteerMode() {
+        uiHandler.removeCallbacks(touchTicker);
+        if (steerMode == 2) {
+            unregisterSensors();
+            if (resumed) uiHandler.post(touchTicker);
+        } else if (resumed) {
+            registerSensors();
+        }
+    }
+    void updateDisp(float disp) {
+        wheelView.setAngle(disp);
+        steerReadout.setText(String.format(Locale.US, "%+.1f°", disp));
+        steerReadout.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
+        if (centerAngle != null) {
+            centerAngle.setText(String.format(Locale.US, "%+.1f°", disp));
+            centerAngle.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
+        }
+    }
+    void updateStatusUi(long now) {
+        if (now - lastUiMs <= 250) return;
+        lastUiMs = now;
+        // status tiers: PAUSED > LIVE (fresh bridge heartbeat) > CONNECTING/SENT > NO LINK
+        if (!streaming) {
+            linkStatus.setText("[paused]");
+            linkStatus.setTextColor(0xFFEF4444);
+        } else {
+            long age = lastBridgeMsgMs > 0 ? now - lastBridgeMsgMs : Long.MAX_VALUE;
+            if (age < 2000) {
+                linkStatus.setText("● LIVE " + bridgeMode + " " + (rttEmaMs > 0 ? Math.round(rttEmaMs) + "ms" : packetsSent));
+                linkStatus.setTextColor(0xFF34D399);
+            } else if (tcpUp) {
+                linkStatus.setText("◌ TCP · NO HB");
+                linkStatus.setTextColor(0xFFFBBF24);
+            } else if (linkOk) {
+                linkStatus.setText("◌ SENT · NO REPLY");
+                linkStatus.setTextColor(0xFFFBBF24);
+            } else {
+                linkStatus.setText("○ NO LINK");
+                linkStatus.setTextColor(0xFFEF4444);
+            }
+        }
+    }
+
     @Override public void onSensorChanged(SensorEvent e) {
+        if (steerMode == 2) return; // TOUCH mode: gyro disabled, ignore sensor events entirely
         if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) {
             onGyroSample(e.values[0], e.values[1], e.values[2]);
             return;
@@ -559,42 +627,8 @@ public class MainActivity extends Activity implements SensorEventListener {
                 a = angleDeg;
             }
         }
-        // TOUCH mode: display/send the finger angle; spring back to center when released
-        float disp;
-        if (steerMode == 2) {
-            if (!touchActive) { touchAngleDeg *= 0.82f; if (Math.abs(touchAngleDeg) < 0.05f) touchAngleDeg = 0f; }
-            disp = touchAngleDeg;
-        } else disp = a;
-        wheelView.setAngle(disp);
-        steerReadout.setText(String.format(Locale.US, "%+.1f°", disp));
-        steerReadout.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
-        if (centerAngle != null) {
-            centerAngle.setText(String.format(Locale.US, "%+.1f°", disp));
-            centerAngle.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
-        }
-        if (now - lastUiMs > 250) {
-            lastUiMs = now;
-            // status tiers: PAUSED > LIVE (fresh bridge heartbeat) > CONNECTING/SENT > NO LINK
-            if (!streaming) {
-                linkStatus.setText("[paused]");
-                linkStatus.setTextColor(0xFFEF4444);
-            } else {
-                long age = lastBridgeMsgMs > 0 ? now - lastBridgeMsgMs : Long.MAX_VALUE;
-                if (age < 2000) {
-                    linkStatus.setText("● LIVE " + bridgeMode + " " + (rttEmaMs > 0 ? Math.round(rttEmaMs) + "ms" : packetsSent));
-                    linkStatus.setTextColor(0xFF34D399);
-                } else if (tcpUp) {
-                    linkStatus.setText("◌ TCP · NO HB");
-                    linkStatus.setTextColor(0xFFFBBF24);
-                } else if (linkOk) {
-                    linkStatus.setText("◌ SENT · NO REPLY");
-                    linkStatus.setTextColor(0xFFFBBF24);
-                } else {
-                    linkStatus.setText("○ NO LINK");
-                    linkStatus.setTextColor(0xFFEF4444);
-                }
-            }
-        }
+        updateDisp(a);
+        updateStatusUi(now);
     }
     @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
 
@@ -603,6 +637,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         try {
             JSONObject o = new JSONObject();
             o.put("v", 2);
+            if (steerMode == 2) o.put("mode", "touch"); // bridge skips deadzone/center-offset for touch
             float a; synchronized (this) { a = steerMode == 2 ? touchAngleDeg : angleDeg; }
             o.put("steer", (double) a);
             o.put("thr", (double) throttle);
@@ -729,18 +764,14 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override protected void onResume() {
         super.onResume();
-        // GAME_ROTATION_VECTOR (gyro+accel, NO magnetometer): steadier indoors/on tables.
-        // TYPE_ROTATION_VECTOR's magnetic yaw jumps around metal/furniture; only fall back to it if needed.
-        Sensor rv = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
-        if (rv == null) rv = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-        if (rv != null) sensorManager.registerListener(this, rv, SensorManager.SENSOR_DELAY_FASTEST);
-        else steerReadout.setText("NO SENSOR");
-        Sensor gyro = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
-        if (gyro != null) sensorManager.registerListener(this, gyro, SensorManager.SENSOR_DELAY_FASTEST);
+        resumed = true;
+        applySteerMode(); // TOUCH: sensors stay off, ticker drives UI; WHEEL/TILT: register sensors
     }
     @Override protected void onPause() {
         super.onPause();
-        sensorManager.unregisterListener(this);
+        resumed = false;
+        uiHandler.removeCallbacks(touchTicker);
+        unregisterSensors();
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putFloat("thr", throttle).putFloat("brk", brake).apply();
     }

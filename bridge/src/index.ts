@@ -53,7 +53,8 @@ function canonical(): CanonicalState {
   const connected = performance.now() - lastSeen < 2000;
   const st = cfg.steer;
   let deg = connected ? raw.steer - centerOffset : 0;
-  deg = Math.abs(deg) < st.deadzoneDeg ? 0 : deg - Math.sign(deg) * st.deadzoneDeg;
+  if (raw.modeTouch) deg = connected ? raw.steer : 0; // touch: no deadzone, no center offset (gyro disabled on phone)
+  else deg = Math.abs(deg) < st.deadzoneDeg ? 0 : deg - Math.sign(deg) * st.deadzoneDeg;
   const target = Math.max(-1, Math.min(1, (deg * st.sensitivity) / st.maxDeg));
   smoothedNorm += (st.smoothing ?? 0.4) * (target - smoothedNorm);
   if (!connected) smoothedNorm *= 0.8;

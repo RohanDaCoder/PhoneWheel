@@ -33,6 +33,7 @@ static int    raw_btn[B_COUNT] = {0};
 static long long last_ts = -1, raw_ts = -1;
 static int    raw_rtt = 0;
 static double center_offset = 0, smoothed = 0;
+static int raw_touch = 0; /* TOUCH mode packet: skip deadzone/center-offset */
 static ULONGLONG last_seen = 0;
 static unsigned long long pkt_count = 0;
 static char phone_ip[64] = "-";
@@ -112,7 +113,8 @@ static void snapshot_locked(Snap *s) {
     double deg = conn ? raw_steer - center_offset : 0;
     double ad = fabs(deg);
     double t = 0;
-    if (ad >= CFG_DEADZONE) t = (deg - (deg > 0 ? CFG_DEADZONE : -CFG_DEADZONE)) * CFG_SENS / CFG_MAXDEG;
+    if (raw_touch) t = (conn ? raw_steer : 0) * CFG_SENS / CFG_MAXDEG; /* touch: no deadzone/offset */
+    else if (ad >= CFG_DEADZONE) t = (deg - (deg > 0 ? CFG_DEADZONE : -CFG_DEADZONE)) * CFG_SENS / CFG_MAXDEG;
     if (t > 1) t = 1;
     if (t < -1) t = -1;
     s->steer_norm = t;
@@ -236,6 +238,7 @@ static int ingest_line(const char *line) {
     if (strstr(line, "\"flush\"")) {
         double fv; if (json_num(line, "ts", &fv)) last_ts = (long long)fv;
         memset(raw_btn, 0, sizeof(raw_btn));
+        raw_touch = 0;
         raw_steer = raw_thr = raw_brk = 0; last_seen = 0; raw_ts = -1; raw_rtt = 0; smoothed = 0;
         apply_locked(now);
         LeaveCriticalSection(&g_lock);
@@ -246,6 +249,7 @@ static int ingest_line(const char *line) {
     if (line[0] == 'S' && line[1] == 'T') { /* legacy STEER:deg:hb */
         int hb = 0;
         if (sscanf(line, "STEER:%lf:%d", &steer, &hb) < 1) { LeaveCriticalSection(&g_lock); return 0; }
+        raw_touch = 0;
         raw_steer = steer; raw_thr = 0; raw_brk = 0; memset(raw_btn, 0, sizeof(raw_btn)); raw_btn[B_HB] = hb ? 1 : 0;
     } else {
         if (!json_num(line, "steer", &steer)) { LeaveCriticalSection(&g_lock); return 0; }
@@ -256,6 +260,7 @@ static int ingest_line(const char *line) {
             last_ts = ts; raw_ts = ts;
         }
         if (json_num(line, "rtt", &rttv)) raw_rtt = (int)rttv;
+        raw_touch = strstr(line, "\"touch\"") ? 1 : 0;
         raw_steer = steer;
         raw_thr = thr < 0 ? 0 : thr > 1 ? 1 : thr;
         raw_brk = brk < 0 ? 0 : brk > 1 ? 1 : brk;

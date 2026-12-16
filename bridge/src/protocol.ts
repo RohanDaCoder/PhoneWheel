@@ -6,6 +6,7 @@ export interface RawState {
   ts?: number;     // phone elapsedRealtime ms when sent (for RTT echo)
   rtt?: number;    // phone-measured round-trip ms (last PONG)
   flush?: boolean; // phone disabled stream: drop queue, zero output, ignore older packets
+  modeTouch?: boolean; // TOUCH steering: phone gyro disabled; bridge skips deadzone/center-offset
 }
 
 export interface CanonicalState {
@@ -44,6 +45,7 @@ export function parsePhoneMessage(text: string): RawState | null {
     raw.steer = Number(o.steer ?? 0) || 0;
     raw.thr = clamp01(Number(o.thr ?? 0));
     raw.brk = clamp01(Number(o.brk ?? 0));
+    if (o.mode === "touch") raw.modeTouch = true;
     if (Number.isFinite(o.ts)) raw.ts = Number(o.ts);
     if (Number.isFinite(o.rtt)) raw.rtt = Math.max(0, Number(o.rtt));
     const b = o.btn ?? {};
