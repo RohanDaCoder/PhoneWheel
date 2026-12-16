@@ -155,8 +155,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         bindMomentary(R.id.btnHazard, "hz");
         bindPedalButton(R.id.btnThrottle, true);
         bindPedalButton(R.id.btnBrake, false);
-        bindLights((Button) findViewById(R.id.btnLights));
-        bindFlash((Button) findViewById(R.id.btnDipper));
+        bindMomentary(R.id.btnLights, "lights"); // momentary press; ETS2 toggles its own lights
+        bindMomentary(R.id.btnDipper, "dip");    // momentary flash while held
         bindMomentary(R.id.btnHorn, "horn");
         bindMomentary(R.id.btnHandbrake, "hb");
         bindMomentary(R.id.btnCam1, "cam1");
@@ -292,51 +292,6 @@ public class MainActivity extends Activity implements SensorEventListener {
         } catch (Exception ignored) { /* haptics are cosmetic; never crash */ }
     }
 
-    boolean dipLatched = false;
-    long lastLightsTapMs = 0, lightsDownMs = 0;
-    boolean lightsWasDouble = false;
-    /** DIPPER button: flash high beam while held; release returns to latched state (from LIGHTS double-click). */
-    void bindFlash(Button b) {
-        b.setOnTouchListener((v, e) -> {
-            int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) {
-                btn.put("dip", true);
-                b.setSelected(true);
-                tap(v);
-            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                btn.put("dip", dipLatched);
-                b.setSelected(dipLatched);
-            }
-            return false;
-        });
-    }
-    /** LIGHTS button: momentary press (no app-side toggle; ETS2 toggles lights itself).
-        Double-click toggles the high-beam (dipper) latch. */
-    void bindLights(Button b) {
-        b.setOnTouchListener((v, e) -> {
-            int a = e.getActionMasked();
-            long now = SystemClock.elapsedRealtime();
-            if (a == MotionEvent.ACTION_DOWN) {
-                lightsWasDouble = (now - lastLightsTapMs) < 350;
-                lightsDownMs = now;
-                btn.put("lights", true);
-                b.setSelected(true);
-                tap(v);
-            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                btn.put("lights", false);
-                if (lightsWasDouble) {
-                    dipLatched = !dipLatched;
-                    btn.put("dip", dipLatched);
-                    lastLightsTapMs = 0;
-                    buzz(80);
-                } else {
-                    lastLightsTapMs = lightsDownMs;
-                }
-                b.setSelected(dipLatched);
-            }
-            return false;
-        });
-    }
     /** Hold-to-press pedal button: down = 100%, release = 0. */
     void bindPedalButton(int id, boolean isThrottle) {
         Button b = findViewById(id);
@@ -423,7 +378,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         root.findViewById(R.id.btnClose).setOnClickListener(v -> dlg.dismiss());
         root.findViewById(R.id.btnReset).setOnClickListener(v -> {
             calibrating = false;
-            dipLatched = false; btn.put("dip", false);
+            btn.put("dip", false);
             btn.put("lights", false);
             ((Button) findViewById(R.id.btnLights)).setSelected(false);
             ((Button) findViewById(R.id.btnDipper)).setSelected(false);

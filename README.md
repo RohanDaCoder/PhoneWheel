@@ -32,7 +32,7 @@ Bridge console shows a live single-line status (steer bar, throttle/brake bars, 
 |---|---|
 | Bottom-left wheel | Steering display; in **TOUCH** mode drag it around its center (springs back on release) |
 | Center | Link status chip (`● LIVE <mode> <RTT>ms`), big angle readout, CENTER / MODE / STREAM, PC IP + AUTO/MANUAL discovery label |
-| Top-left | HANDBRAKE (red, press to toggle parking brake in game), LIGHT (double-click = high-beam latch) |
+| Top-left | HANDBRAKE (red, press to toggle parking brake in game), LIGHT (momentary press) |
 | Top-right | CAM 1/2/3 stack, DIP (flash) + HORN row |
 | Middle-right | Indicators ◀ ⚠ ▶ (hazard = both) |
 | Bottom-right | **BRAKE** (left, hold) · **THROTTLE** (right, hold) |
