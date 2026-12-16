@@ -88,13 +88,18 @@ public class MainActivity extends Activity implements SensorEventListener {
     final Runnable touchTicker = new Runnable() {
         @Override public void run() {
             if (steerMode != 2 || !resumed) return;
-            if (!touchActive) { touchAngleDeg *= 0.82f; if (Math.abs(touchAngleDeg) < 0.05f) touchAngleDeg = 0f; }
+            if (!touchActive) { touchAngleDeg *= speedSpring(); if (Math.abs(touchAngleDeg) < 0.05f) touchAngleDeg = 0f; }
             updateDisp(touchAngleDeg);
             updateStatusUi(SystemClock.elapsedRealtime());
             uiHandler.postDelayed(this, 16);
         }
     };
     long lastUiMs = 0;
+
+    // speed-sensitive wheel hardness (phone side): heavier + stiffer self-center as speed rises
+    float speedFrac() { float f = speedKmh / 80f; if (f < 0f) f = 0f; if (f > 1f) f = 1f; return f; }
+    float touchGain() { return 0.65f * (1f - 0.65f * speedFrac()); } // 0.65 slow -> 0.23 at 80+ km/h: drag farther to turn
+    float speedSpring() { return 0.82f - 0.12f * speedFrac(); }       // 0.82 slow -> 0.70 at 80+ km/h: snaps center faster
 
     // ---- gyro bias / drift guard ----
     final float[] gyroBias = {0f, 0f, 0f};       // rad/s, learned in calibration
@@ -195,7 +200,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                         float cur = (float) Math.toDegrees(Math.atan2(e.getY(i) - cy, e.getX(i) - cx));
                         float step = SteeringMath.wrap180(cur - touchStartPointerDeg); // incremental, follows finger exactly
                         touchStartPointerDeg = cur;
-                        touchAngleDeg = Math.max(-90f, Math.min(90f, touchAngleDeg + step * 0.65f));
+                        touchAngleDeg = Math.max(-90f, Math.min(90f, touchAngleDeg + step * touchGain()));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
