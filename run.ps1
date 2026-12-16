@@ -16,8 +16,10 @@ adb reverse tcp:42424 tcp:42424 | Out-Null
 adb shell am force-stop me.rohandacoder.gyrowheel
 adb shell am start -n me.rohandacoder.gyrowheel/.MainActivity | Out-Null
 
-Write-Host "Starting bridge (dashboard http://localhost:8787)..." -ForegroundColor Green
-if (Test-Path "$root\bridge\gyrowheel-bridge.exe") {
+Write-Host "Starting bridge..." -ForegroundColor Green
+if (Test-Path "$root\bridge-c\gyrowheel-bridge-c.exe") {
+  & "$root\bridge-c\gyrowheel-bridge-c.exe" @args
+} elseif (Test-Path "$root\bridge\gyrowheel-bridge.exe") {
   & "$root\bridge\gyrowheel-bridge.exe" @args
 } elseif (Get-Command bun -ErrorAction SilentlyContinue) {
   bun run "$root\bridge\src\index.ts" @args

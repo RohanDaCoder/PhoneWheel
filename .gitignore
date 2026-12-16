@@ -1,6 +1,7 @@
 build/
 signing/
 bridge/*.exe
+bridge-c/*.exe
 node_modules/
 __pycache__/
 *.idsig
@@ -8,3 +9,4 @@ __pycache__/
 *.err
 *.png
 *.class
+.superpowers/

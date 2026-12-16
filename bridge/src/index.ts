@@ -38,7 +38,6 @@ function ingest(text: string) {
     if (s.ts !== undefined) lastTs = s.ts;
     raw = emptyRaw(); lastSeen = 0;
     try { output.apply(canonical()); } catch (e: any) { eventLog(`[output] ${e.message}`); }
-    eventLog("[bridge] stream flush — queue dropped, output zeroed");
     return;
   }
   if (s.ts !== undefined) {

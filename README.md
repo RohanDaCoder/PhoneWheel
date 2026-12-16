@@ -78,6 +78,13 @@ Profile backup made before any config experiments: `Documents\Euro Truck Simulat
 bun compile bridge/src/index.ts --trim --outfile bridge/gyrowheel-bridge.exe   # ~57MB AOT exe, config bundled
 ```
 
+**C bridge (`bridge-c/main.c`, single file, ~86 KB exe):** same UDP/TCP ingest, beacon, vJoy FFI and keyboard fallback as the Bun bridge, but **no HTTP dashboard** (console live line only). `run.ps1` prefers `bridge-c\gyrowheel-bridge-c.exe`, then the Bun exe, then `bun run`, then the Python fallback.
+
+```powershell
+& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/gyrowheel-bridge-c.exe bridge-c/main.c -lws2_32 -lm
+.\bridge-c\gyrowheel-bridge-c.exe [--mode vjoy|keyboard|dry]   # default: vjoy with keyboard fallback
+```
+
 Signing key lives in `signing/debug.keystore` (gitignored — back it up; losing it requires uninstall before reinstall).
 
 ## Layout
@@ -85,6 +92,7 @@ Signing key lives in `signing/debug.keystore` (gitignored — back it up; losing
 ```
 android-app/   res/ (layout, drawables/vector icons, themes) · src/me/rohandacoder/gyrowheel/ (MainActivity, SteeringView)
 bridge/        src/index.ts (listeners, dashboard, live console line) · protocol.ts · vjoy.ts · keyboard.ts · config.json
+bridge-c/      main.c (single-file C bridge, Winsock + vJoy FFI, no HTTP server)
 pc/            bridge.py (legacy Python fallback: steering + handbrake only)
 signing/       debug.keystore (gitignored)
 build/         intermediates (gitignored, regenerable)
