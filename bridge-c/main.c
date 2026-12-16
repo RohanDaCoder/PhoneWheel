@@ -24,7 +24,8 @@ static const int PORT = 42424, BEACON_PORT = 42425;
 /* buttons: index, phone key, vJoy button id */
 enum { B_HB, B_IL, B_IR, B_HZ, B_HORN, B_LIGHTS, B_DIP, B_MAP, B_WIPER, B_COUNT };
 static const char *BTN_NAMES[B_COUNT] = {"hb","il","ir","hz","horn","lights","dip","map","wiper"};
-static const int BTN_VJOY[B_COUNT]    = {1, 2, 3, 13, 4, 5, 14, 11, 12};
+/* ids <=8 only: Device 1 is configured with 8 buttons (9+ silently fail). hz/dip/wiper remapped onto freed slots. */
+static const int BTN_VJOY[B_COUNT]    = {1, 2, 3, 8, 4, 5, 6, 11, 7};
 
 /* ---------------- state (guarded by g_lock) ---------------- */
 static CRITICAL_SECTION g_lock;
