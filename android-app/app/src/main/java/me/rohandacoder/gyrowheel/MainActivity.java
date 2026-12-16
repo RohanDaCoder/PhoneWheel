@@ -182,16 +182,17 @@ public class MainActivity extends Activity implements SensorEventListener {
                 case MotionEvent.ACTION_DOWN:
                     touchActive = true;
                     touchPointerId = e.getPointerId(idx);
+                    // grab anywhere (rim, corner, center): wheel pivots around sunk center from this exact point
                     touchStartPointerDeg = (float) Math.toDegrees(Math.atan2(e.getY(idx) - cy, e.getX(idx) - cx));
-                    touchStartSteer = touchAngleDeg;
                     tap(v);
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     for (int i = 0; i < e.getPointerCount(); i++) {
                         if (e.getPointerId(i) != touchPointerId) continue;
                         float cur = (float) Math.toDegrees(Math.atan2(e.getY(i) - cy, e.getX(i) - cx));
-                        float delta = SteeringMath.wrap180(cur - touchStartPointerDeg);
-                        touchAngleDeg = Math.max(-70f, Math.min(70f, touchStartSteer + delta * 0.55f)); // 0.55x drag = less sensitive
+                        float step = SteeringMath.wrap180(cur - touchStartPointerDeg); // incremental, follows finger exactly
+                        touchStartPointerDeg = cur;
+                        touchAngleDeg = Math.max(-90f, Math.min(90f, touchAngleDeg + step));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
