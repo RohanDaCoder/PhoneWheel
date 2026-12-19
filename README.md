@@ -72,28 +72,35 @@ Profile backup made before any config experiments: `Documents\Euro Truck Simulat
 
 ## Build
 
+**Android client (Gradle):** requires JDK 17+ and Android SDK 36. The SDK is found through `ANDROID_SDK_ROOT` (`E:\AndroidSDK` on this machine) or untracked `android-app/local.properties`. Release signing reads `android-app/keystore.properties` (copy `android-app/keystore.properties.example` and fill in local values; it is gitignored).
+
 ```powershell
-.\build_apk.ps1   # APK via SDK tools only (aapt2 + javac + d8 + zipalign + apksigner; SDK at E:\AndroidSDK)
+cd android-app
+.\gradlew.bat :app:assembleRelease   # -> app\build\outputs\apk\release\app-release.apk
+cd ..
+.\build_apk.ps1                      # Gradle release build + copy to ETS2GyroWheel.apk + apksigner verify
 ```
 
-**C bridge (`bridge-c/main.c`, single file, ~86 KB exe):** the only bridge — UDP/TCP ingest, LAN beacon, vJoy FFI and SendInput keyboard fallback, console live line only (no HTTP server).
+Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1, compileSdk 36, minSdk 26, targetSdk 34. Signing key lives in `signing/debug.keystore` (gitignored - back it up; losing it requires uninstall before reinstall).
+
+**C bridge (`bridge-c/main.c`, single file, ~75 KB exe):** the only bridge - UDP vJoy ingest, LAN beacon, vJoy FFI (no HTTP server).
 
 ```powershell
 & "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/gyrowheel-bridge-c.exe bridge-c/main.c -lws2_32 -lm
-.\bridge-c\gyrowheel-bridge-c.exe [--mode vjoy|keyboard|dry]   # default: vjoy with keyboard fallback
+.\bridge-c\gyrowheel-bridge-c.exe [--console]
 ```
-
-Signing key lives in `signing/debug.keystore` (gitignored — back it up; losing it requires uninstall before reinstall).
 
 ## Layout
 
 ```
-android-app/   app/src/main/ (AndroidManifest.xml, res/: layout, drawables/vector icons, themes) · java/me/rohandacoder/gyrowheel/ (MainActivity, ui/SteeringView, steering/SteeringMath)
-bridge-c/      main.c (single-file C bridge: Winsock listeners/beacon, vJoy FFI, SendInput fallback, console live line)
+android-app/   Gradle root (settings.gradle.kts, build.gradle.kts, gradlew, gradle/wrapper, keystore.properties.example)
+               app/src/main/ (AndroidManifest.xml, res/: layout, drawables/vector icons, themes)
+               app/src/main/java/me/rohandacoder/gyrowheel/ (MainActivity, ui/SteeringView)
+bridge-c/      main.c (single-file C bridge: UDP ingest, LAN beacon, vJoy FFI, console live line)
 signing/       debug.keystore (gitignored)
 build/         intermediates (gitignored, regenerable)
 run.ps1        one-click: install/launch app + adb reverse + bridge (exe preferred)
-build_apk.ps1  APK build
+build_apk.ps1  Gradle release APK build + root copy + signature check
 ```
 
 Game (this machine): `D:\ETS2\Bus Sim Network Base Game\game\bin\win_x64\eurotrucks2.exe`
