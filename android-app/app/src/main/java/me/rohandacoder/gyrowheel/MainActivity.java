@@ -1,241 +1,199 @@
 package me.rohandacoder.gyrowheel;
 
-import me.rohandacoder.gyrowheel.steering.SteeringMath;
-import me.rohandacoder.gyrowheel.ui.SteeringView;
-
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
-import android.hardware.SensorManager;
+import android.graphics.drawable.ColorDrawable;
+import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.HapticFeedbackConstants;
 import android.os.SystemClock;
 import android.os.Vibrator;
 import android.util.Log;
-import android.view.LayoutInflater;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.EditText;
-import android.widget.ProgressBar;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import org.json.JSONObject;
-
-import java.io.OutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
-import java.net.Socket;
-import java.util.HashMap;
+import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Locale;
-import java.util.Map;
+import java.util.concurrent.locks.LockSupport;
+
+import me.rohandacoder.gyrowheel.ui.SteeringView;
 
 /**
- * ETS2 Gyro Wheel (me.rohandacoder.gyrowheel)
- * Gyro steering + touch pedals/buttons -> JSON v2 @60Hz -> Bun bridge -> ETS2.
- * Gyro drift handling: SETTINGS learns gyro bias from a 3s still calibration and
- * the drift guard slowly re-zeros the reference while the phone is truly still.
+ * ETS2 Touch Wheel — touch-only, WiFi-LAN UDP, binary "GW1T" -> C bridge -> vJoy.
+ * Wire: "GW1T" u32 seq | i64 ts_ms | f32 steer[-1,1] thr brk | u32 btn | u16 rtt | u8 flags | u8 pad (36 B)
  */
-public class MainActivity extends Activity implements SensorEventListener {
-
-    static final int PC_PORT = 42424;
-    static final int SEND_MS = 8;
-    static final float SMOOTH = 0.3f;
-    float lastRawDeg = 0f;
-    int spikeStreak = 0;
+public class MainActivity extends Activity {
+    static final int PC_PORT = 42424, BEACON_PORT = 42425, PKT_LEN = 36;
+    static final long KEEPALIVE_MS = 50;
+    static final float LIMIT_DEG = 90f;                 // mechanical stop
     static final String PREFS = "gyrowheel";
-    static final long CALIB_MS = 15000;
-    static final long STILL_HOLD_MS = 1500;
+    static final byte[] MAGIC = {'G', 'W', '1', 'T'};
+    static final float[] GAIN = {1.20f, 1.00f, 0.72f};  // LOOSE / NORMAL / HEAVY
+    static final String[] GAIN_LBL = {"LOOSE", "NORMAL", "HEAVY"};
 
-    SensorManager sensorManager;
-    float[] qRef = null, qCur = null;
-    float angleDeg = 0f;
-    boolean wheelMode = true; // legacy pref mirror
-    int steerMode = 0; // 0=WHEEL (gyro yaw) 1=TILT (gyro roll inverted) 2=TOUCH (drag wheel)
-    volatile float touchAngleDeg = 0f;
-    boolean touchActive = false;
-    int touchPointerId = -1;
-    float touchStartPointerDeg = 0f, touchStartSteer = 0f;
-    boolean streaming = true;
-    String targetIp = "127.0.0.1";
-    volatile float throttle = 0f, brake = 0f;
-    final Map<String, Boolean> btn = new HashMap<>();
-    volatile long packetsSent = 0;
-    volatile boolean linkOk = false;
-    volatile String transport = "-";
-    // bridge heartbeat (bidirectional proof the bridge is alive, not just socket writes)
-    volatile boolean tcpUp = false;
-    volatile Socket currentTcp = null;
-    volatile long lastBridgeMsgMs = 0;
+    // button bits — bridge order: il ir hz horn lights dip cam1 cam2 cam3 hb f5
+    static final int B_IL = 1, B_IR = 1 << 1, B_HZ = 1 << 2, B_HORN = 1 << 3, B_LIGHTS = 1 << 4,
+            B_DIP = 1 << 5, B_CAM1 = 1 << 6, B_CAM2 = 1 << 7, B_CAM3 = 1 << 8, B_HB = 1 << 9, B_F5 = 1 << 10;
+
+    // ---- shared state (UI writes, sender reads) ----
+    volatile float touchAngleDeg, throttle, brake;
+    volatile int btnMask;
+    volatile boolean touchActive, streaming = true, resumed, linkOk, dirty, addrDirty;
+    volatile int flushPending;
+    volatile String targetIp = "";
+    volatile InetAddress addr;
+    volatile long packetsSent, lastBridgeMsgMs;
     volatile String bridgeMode = "-";
-    volatile float rttEmaMs = 0f;
-    volatile boolean flushRequested = false;
-    boolean udpReaderStarted = false;
-    boolean manualIp = false;
-    TextView autoStatus;
-    boolean resumed = false;
-    final Handler uiHandler = new Handler(Looper.getMainLooper());
-    final Runnable touchTicker = new Runnable() {
+    volatile float rttEma;
+    volatile int speedKmh;
+    volatile float maxDeg = 60f;                        // full-lock angle
+    volatile int gainIdx = 1;
+    volatile Thread sendThread;
+    int touchPointerId = -1;
+    float touchStartPointerDeg;
+    boolean manualIp, autoHardness = true;
+    float wheelCenterY = 1.02f, wheelSize = 0.55f;
+
+    // ---- sender-only (no sync needed) ----
+    final ByteBuffer buf = ByteBuffer.allocate(PKT_LEN).order(ByteOrder.LITTLE_ENDIAN);
+    final DatagramPacket pkt = new DatagramPacket(buf.array(), PKT_LEN);
+    int seq;
+
+    final Handler ui = new Handler(Looper.getMainLooper());
+    long lastTick, lastReadout, lastUiMs;
+    TextView steerReadout, linkStatus, centerAngle, speedReadout, autoStatus;
+    SteeringView wheelView;
+    EditText ipEdit;
+    Button modeBtn, streamBtn;
+    WifiManager.WifiLock wifiLock;
+
+    final Runnable ticker = new Runnable() {
         @Override public void run() {
-            if (steerMode != 2 || !resumed) return;
-            if (!touchActive) { touchAngleDeg *= speedSpring(); if (Math.abs(touchAngleDeg) < 0.05f) touchAngleDeg = 0f; }
-            updateDisp(touchAngleDeg);
-            updateStatusUi(SystemClock.elapsedRealtime());
-            uiHandler.postDelayed(this, 16);
+            if (!resumed) return;
+            long now = SystemClock.elapsedRealtime();
+            float dt = Math.max(1f, now - lastTick); lastTick = now;
+            if (!touchActive && touchAngleDeg != 0f) {
+                touchAngleDeg *= (float) Math.pow(speedSpring(), dt / 16.667f); // dt-correct spring
+                if (Math.abs(touchAngleDeg) < 0.05f) touchAngleDeg = 0f;
+                kick();
+            }
+            wheelView.active = touchActive;
+            wheelView.setAngle(touchAngleDeg);
+            if (now - lastReadout > 100) { lastReadout = now; updateDisp(touchAngleDeg); }
+            if (now - lastUiMs > 250) updateStatusUi(now);
+            ui.postDelayed(this, 16);
         }
     };
-    long lastUiMs = 0;
 
-    // speed-sensitive wheel hardness (phone side): heavier + stiffer self-center as speed rises
-    float speedFrac() { if (!autoHardness) return 0f; float f = speedKmh / 80f; if (f < 0f) f = 0f; if (f > 1f) f = 1f; return f; }
-    float touchGain() { return 0.90f * (1f - 0.74f * speedFrac()); } // 0.90 loose at crawl -> 0.23 heavy at 80+ km/h
-    float speedSpring() { return 0.88f - 0.18f * speedFrac(); }       // lazy self-center slow -> 0.70 stiff at 80+ km/h
+    float speedFrac() { if (!autoHardness) return 0f; float f = speedKmh / 80f; return f < 0 ? 0 : Math.min(f, 1); }
+    float touchGain() { return 0.90f * (1f - 0.74f * speedFrac()) * GAIN[gainIdx]; }
+    float speedSpring() { return 0.88f - 0.18f * speedFrac(); }
+    static float clamp(float v, float lo, float hi) { return v < lo ? lo : Math.min(v, hi); }
+    static float wrap180(float a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a; }
+    SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
+    void kick() { dirty = true; Thread t = sendThread; if (t != null) LockSupport.unpark(t); }
 
-    // ---- gyro bias / drift guard ----
-    final float[] gyroBias = {0f, 0f, 0f};       // rad/s, learned in calibration
-    final float[] rawGyro = {0f, 0f, 0f};
-    float gyroMagSmooth = 1f;                     // EMA of |(gyro - bias)|
-    long stillSinceMs = -1;
-    boolean driftGuard = true;
-    boolean tiltInvert = true;
-    boolean autoHardness = true;   // speed-scaled touch-wheel hardness on/off
-    float wheelCenterY = 1.02f;    // steering wheel center, fraction of wheel-view height (1.02 = sunk below panel)
-    float wheelSize = 0.55f;       // steering wheel rim radius, fraction of wheel-view width
-    float stillThreshold = 0.08f;                 // rad/s
-    boolean calibrating = false;
-    long calibStartMs = 0;
-    final double[] calibSum = {0, 0, 0};
-    int calibCount = 0;
-    // settings dialog live views (null when dialog closed)
-    TextView dlgBiasText, dlgStillValue;
-    ProgressBar dlgProgress;
-    Button dlgCalibBtn;
-
-    TextView steerReadout, linkStatus, centerAngle, speedReadout;
-    volatile int speedKmh = 0;
-    SteeringView wheelView;
-    Button indLBtn, indRBtn, hazardBtn;
-    EditText ipEdit;
-    Thread sendThread;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_main);
 
-        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        targetIp = p.getString("ip", "127.0.0.1");
-        manualIp = p.getBoolean("manualIp", false);
-        wheelMode = p.getBoolean("wheelMode", true);
-        steerMode = p.getInt("modeIdx", wheelMode ? 0 : 1);
+        SharedPreferences p = prefs();
+        targetIp = p.getString("ip", ""); manualIp = p.getBoolean("manualIp", false);
         streaming = p.getBoolean("streaming", true);
-        throttle = p.getFloat("thr", 0f); brake = p.getFloat("brk", 0f);
-        driftGuard = p.getBoolean("driftGuard", true);
-        tiltInvert = p.getBoolean("tiltInvert", true);
         autoHardness = p.getBoolean("autoHardness", true);
-        wheelCenterY = p.getFloat("wheelCenterY", 1.02f);
-        wheelSize = p.getFloat("wheelSize", 0.55f);
-        stillThreshold = p.getFloat("stillThresh", 0.08f);
-        gyroBias[0] = p.getFloat("biasX", 0f); gyroBias[1] = p.getFloat("biasY", 0f); gyroBias[2] = p.getFloat("biasZ", 0f);
-        for (String k : new String[]{"hb","il","ir","hz","horn","lights","dip","cam1","cam2","cam3","f5"}) btn.put(k, false);
+        wheelCenterY = p.getFloat("wheelCenterY", 1.02f); wheelSize = p.getFloat("wheelSize", 0.55f);
+        maxDeg = p.getFloat("maxDeg", 60f); gainIdx = p.getInt("gainIdx", 1);
 
-        steerReadout = findViewById(R.id.steerReadout);
-        linkStatus = findViewById(R.id.linkStatus);
-        centerAngle = findViewById(R.id.centerAngle);
-        speedReadout = findViewById(R.id.speedReadout);
+        steerReadout = findViewById(R.id.steerReadout); linkStatus = findViewById(R.id.linkStatus);
+        centerAngle = findViewById(R.id.centerAngle); speedReadout = findViewById(R.id.speedReadout);
+        autoStatus = findViewById(R.id.autoStatus); ipEdit = findViewById(R.id.ipEdit);
         wheelView = findViewById(R.id.wheelView);
-        wheelView.centerYFrac = wheelCenterY;
-        wheelView.sizeFrac = wheelSize;
-        indLBtn = findViewById(R.id.btnIndL);
-        indRBtn = findViewById(R.id.btnIndR);
-        hazardBtn = findViewById(R.id.btnHazard);
-        ipEdit = findViewById(R.id.ipEdit);
+        wheelView.centerYFrac = wheelCenterY; wheelView.sizeFrac = wheelSize;
         ipEdit.setText(targetIp);
-        autoStatus = findViewById(R.id.autoStatus);
         autoStatus.setText(manualIp ? "MANUAL" : "AUTO · searching…");
 
-        bindMomentary(R.id.btnIndL, "il"); // momentary: on while held, off on release (no toggle)
-        bindMomentary(R.id.btnIndR, "ir");
-        bindMomentary(R.id.btnHazard, "hz");
-        bindPedalButton(R.id.btnThrottle, true);
-        bindPedalButton(R.id.btnBrake, false);
-        bindMomentary(R.id.btnLights, "lights"); // momentary press; ETS2 toggles its own lights
-        bindMomentary(R.id.btnDipper, "dip");    // momentary flash while held
-        bindMomentary(R.id.btnHorn, "horn");
-        bindMomentary(R.id.btnHandbrake, "hb");
-        bindMomentary(R.id.btnCam1, "cam1");
-        bindMomentary(R.id.btnCam2, "cam2");
-        bindMomentary(R.id.btnCam3, "cam3");
-        bindMomentary(R.id.btnF5, "f5");
+        bindMomentary(R.id.btnIndL, B_IL); bindMomentary(R.id.btnIndR, B_IR); bindMomentary(R.id.btnHazard, B_HZ);
+        bindPedal(R.id.btnThrottle, true); bindPedal(R.id.btnBrake, false);
+        bindMomentary(R.id.btnLights, B_LIGHTS); bindMomentary(R.id.btnDipper, B_DIP);
+        bindMomentary(R.id.btnHorn, B_HORN); bindMomentary(R.id.btnHandbrake, B_HB);
+        bindMomentary(R.id.btnCam1, B_CAM1); bindMomentary(R.id.btnCam2, B_CAM2); bindMomentary(R.id.btnCam3, B_CAM3);
+        bindMomentary(R.id.btnF5, B_F5);
 
-        Button modeBtn = findViewById(R.id.btnMode);
-        modeBtn.setText(modeLabel());
+        modeBtn = findViewById(R.id.btnMode);
+        modeBtn.setText("GAIN: " + GAIN_LBL[gainIdx]);
         modeBtn.setOnClickListener(v -> {
-            tap(v);
-            steerMode = (steerMode + 1) % 3;
-            wheelMode = steerMode == 0;
-            modeBtn.setText(modeLabel());
-            p.edit().putInt("modeIdx", steerMode).putBoolean("wheelMode", wheelMode).apply();
-            center();
-            applySteerMode();
+            tap(v); gainIdx = (gainIdx + 1) % 3;
+            modeBtn.setText("GAIN: " + GAIN_LBL[gainIdx]);
+            prefs().edit().putInt("gainIdx", gainIdx).apply();
         });
+
         wheelView.setOnTouchListener((v, e) -> {
-            if (steerMode != 2) return false; // touch steering only in TOUCH mode
-            float cx = v.getWidth() / 2f, cy = v.getHeight() * wheelCenterY; // match SteeringView center
-            int idx = e.getActionIndex();
+            float cx = v.getWidth() / 2f, cy = v.getHeight() * wheelCenterY;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    touchActive = true;
-                    touchPointerId = e.getPointerId(idx);
-                    // grab anywhere (rim, corner, center): wheel pivots around sunk center from this exact point
-                    touchStartPointerDeg = (float) Math.toDegrees(Math.atan2(e.getY(idx) - cy, e.getX(idx) - cx));
-                    tap(v);
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    for (int i = 0; i < e.getPointerCount(); i++) {
-                        if (e.getPointerId(i) != touchPointerId) continue;
-                        float cur = (float) Math.toDegrees(Math.atan2(e.getY(i) - cy, e.getX(i) - cx));
-                        float step = SteeringMath.wrap180(cur - touchStartPointerDeg); // incremental, follows finger exactly
-                        touchStartPointerDeg = cur;
-                        touchAngleDeg = Math.max(-90f, Math.min(90f, touchAngleDeg + step * touchGain()));
-                    }
+                    v.requestUnbufferedDispatch(e);                 // un-batch MOVE events from vsync
+                    touchActive = true; touchPointerId = e.getPointerId(e.getActionIndex());
+                    touchStartPointerDeg = (float) Math.toDegrees(Math.atan2(e.getY() - cy, e.getX() - cx));
+                    tap(v); kick(); return true;
+                case MotionEvent.ACTION_MOVE: {
+                    int i = e.findPointerIndex(touchPointerId); if (i < 0) return true;
+                    float cur = (float) Math.toDegrees(Math.atan2(e.getY(i) - cy, e.getX(i) - cx));
+                    float step = wrap180(cur - touchStartPointerDeg);
+                    touchStartPointerDeg = cur;
+                    touchAngleDeg = clamp(touchAngleDeg + step * touchGain(), -LIMIT_DEG, LIMIT_DEG);
+                    kick(); return true;
+                }
+                case MotionEvent.ACTION_POINTER_UP:
+                    if (e.getPointerId(e.getActionIndex()) == touchPointerId) { touchActive = false; touchPointerId = -1; kick(); }
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    touchActive = false; touchPointerId = -1;
-                    return true;
+                    touchActive = false; touchPointerId = -1; kick(); return true;
             }
             return false;
         });
 
-        Button streamBtn = findViewById(R.id.btnStream);
+        streamBtn = findViewById(R.id.btnStream);
         streamBtn.setSelected(streaming);
         streamBtn.setOnClickListener(v -> {
-            tap(v);
-            streaming = !streaming;
-            streamBtn.setSelected(streaming);
-            p.edit().putBoolean("streaming", streaming).apply();
-            if (!streaming) flushRequested = true; // sender thread: send flush, close sockets, drop queue
+            tap(v); streaming = !streaming; streamBtn.setSelected(streaming);
+            prefs().edit().putBoolean("streaming", streaming).apply();
+            if (!streaming) flushPending = 3; else kick();
         });
-
-        findViewById(R.id.btnCenter).setOnClickListener(v -> { tap(v); center(); });
+        findViewById(R.id.btnCenter).setOnClickListener(v -> { tap(v); touchAngleDeg = 0f; kick(); });
         findViewById(R.id.btnSettings).setOnClickListener(v -> { tap(v); showSettings(); });
-
         ipEdit.setOnEditorActionListener((v, a, e) -> { saveIp(); return true; });
         ipEdit.setOnFocusChangeListener((v, has) -> { if (!has) saveIp(); });
 
-        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wm != null) {
+            wifiLock = wm.createWifiLock(Build.VERSION.SDK_INT >= 29
+                    ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "gyrowheel");
+            wifiLock.setReferenceCounted(false);
+        }
         startDiscovery();
         startSender();
     }
@@ -243,516 +201,262 @@ public class MainActivity extends Activity implements SensorEventListener {
     void saveIp() {
         String t = ipEdit.getText().toString().trim();
         if (!t.isEmpty()) {
-            targetIp = t; manualIp = true;
-            if (autoStatus != null) autoStatus.setText("MANUAL");
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("ip", t).putBoolean("manualIp", true).apply();
+            targetIp = t; manualIp = true; addr = null; addrDirty = true;
+            autoStatus.setText("MANUAL");
+            prefs().edit().putString("ip", t).putBoolean("manualIp", true).apply();
+            kick();
         }
         ipEdit.clearFocus();
     }
 
-    /** LAN auto-discovery: listen for bridge beacons on UDP/42425, auto-fill PC IP unless manually set. */
-    void startDiscovery() {
-        try {
-            android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            if (wm != null) {
-                android.net.wifi.WifiManager.MulticastLock lock = wm.createMulticastLock("gyrowheel-discovery");
-                lock.setReferenceCounted(false);
-                lock.acquire();
-            }
-        } catch (Exception ignored) {}
-        Thread t = new Thread(() -> {
-            DatagramSocket sock = null;
-            try {
-                sock = new DatagramSocket(null);
-                sock.setReuseAddress(true);
-                sock.setBroadcast(true);
-                sock.setSoTimeout(3000);
-                sock.bind(new java.net.InetSocketAddress(42425));
-                // actively solicit a reply (bridge also broadcasts every 1s)
-                try { sock.send(new DatagramPacket("DISCOVER".getBytes("UTF-8"), 8, InetAddress.getByName("255.255.255.255"), 42425)); } catch (Exception ignored) {}
-                byte[] buf = new byte[256];
-                while (!Thread.currentThread().isInterrupted()) {
-                    try {
-                        DatagramPacket pkt = new DatagramPacket(buf, buf.length);
-                        sock.receive(pkt);
-                        String msg = new String(pkt.getData(), pkt.getOffset(), pkt.getLength(), "UTF-8").trim();
-                        if (!msg.startsWith("GYROWHEEL_BRIDGE")) continue;
-                        String src = pkt.getAddress().getHostAddress();
-                        if (src == null || manualIp || src.equals(targetIp)) {
-                            if (!manualIp && autoStatus != null) runOnUiThread(() -> autoStatus.setText("AUTO · " + src));
-                            continue;
-                        }
-                        targetIp = src;
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("ip", src).putBoolean("manualIp", false).apply();
-                        runOnUiThread(() -> {
-                            ipEdit.setText(src);
-                            if (autoStatus != null) autoStatus.setText("AUTO · " + src);
-                            Log.e("GyroWheel", "auto-discovered bridge at " + src);
-                        });
-                    } catch (java.net.SocketTimeoutException e) {
-                        try { sock.send(new DatagramPacket("DISCOVER".getBytes("UTF-8"), 8, InetAddress.getByName("255.255.255.255"), 42425)); } catch (Exception ignored) {}
-                    } catch (Exception e) {
-                        if (sock.isClosed()) break;
-                    }
-                }
-            } catch (Exception e) {
-                Log.e("GyroWheel", "discovery failed", e);
-            }
-        });
-        t.setDaemon(true); t.start();
-    }
     void tap(View v) { v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); }
-    void buzz(long ms) {
-        try {
-            Vibrator vb = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-            if (vb != null && vb.hasVibrator()) vb.vibrate(ms);
-        } catch (Exception ignored) { /* haptics are cosmetic; never crash */ }
-    }
+    void buzz(long ms) { try { Vibrator vb = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE); if (vb != null && vb.hasVibrator()) vb.vibrate(ms); } catch (Exception ignored) {} }
 
-    /** Hold-to-press pedal button: down = 100%, release = 0. */
-    void bindPedalButton(int id, boolean isThrottle) {
+    void bindPedal(int id, boolean isThr) {
         Button b = findViewById(id);
         b.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) {
-                if (isThrottle) throttle = 1f; else brake = 1f;
-                b.setSelected(true); tap(v);
-            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                if (isThrottle) throttle = 0f; else brake = 0f;
-                b.setSelected(false);
-            }
+            if (a == MotionEvent.ACTION_DOWN) { if (isThr) throttle = 1f; else brake = 1f; b.setSelected(true); tap(v); kick(); }
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { if (isThr) throttle = 0f; else brake = 0f; b.setSelected(false); kick(); }
             return false;
         });
     }
-    void bindToggle(int id, String key) {
-        Button b = findViewById(id);
-        b.setOnClickListener(v -> {
-            tap(v);
-            boolean on = !btn.getOrDefault(key, false);
-            btn.put(key, on); b.setSelected(on);
-        });
-    }
-    void bindMomentary(int id, String key) {
+    void bindMomentary(int id, int bit) {
         Button b = findViewById(id);
         b.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) { btn.put(key, true); b.setSelected(true); tap(v); }
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { btn.put(key, false); b.setSelected(false); }
+            if (a == MotionEvent.ACTION_DOWN) { btnMask |= bit; b.setSelected(true); tap(v); kick(); }
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { btnMask &= ~bit; b.setSelected(false); kick(); }
             return false;
         });
     }
 
-    String modeLabel() { return steerMode == 0 ? "MODE: WHEEL" : steerMode == 1 ? "MODE: TILT" : "MODE: TOUCH"; }
-
-    void center() {
-        synchronized (this) { if (qCur != null) qRef = qCur.clone(); angleDeg = 0f; lastRawDeg = 0f; spikeStreak = 0; }
-        touchAngleDeg = 0f;
+    // ---------------- UI ----------------
+    void updateDisp(float a) {
+        int col = Math.abs(a) > 40 ? 0xFFEF4444 : 0xFF34D399;
+        String s = String.format(Locale.US, "%+.1f°", a);
+        steerReadout.setText(s); steerReadout.setTextColor(col);
+        if (centerAngle != null) { centerAngle.setText(s); centerAngle.setTextColor(col); }
+    }
+    void updateStatusUi(long now) {
+        lastUiMs = now;
+        speedReadout.setText(speedKmh + " km/h");
+        if (!streaming) { linkStatus.setText("[paused]"); linkStatus.setTextColor(0xFFEF4444); return; }
+        long age = lastBridgeMsgMs > 0 ? now - lastBridgeMsgMs : Long.MAX_VALUE;
+        if (age < 2000) {
+            linkStatus.setText("● LIVE " + bridgeMode + " " + (rttEma > 0 ? Math.round(rttEma) + "ms" : packetsSent));
+            linkStatus.setTextColor(0xFF34D399);
+        } else if (linkOk) { linkStatus.setText("◌ SENT · NO REPLY"); linkStatus.setTextColor(0xFFFBBF24); }
+        else { linkStatus.setText("○ NO LINK"); linkStatus.setTextColor(0xFFEF4444); }
     }
 
-    // ---------------- settings + calibration ----------------
-    String biasText() {
-        return String.format(Locale.US, "bias  x:%+.4f  y:%+.4f  z:%+.4f rad/s   |ω−bias|: %.3f (still < %.2f)",
-                gyroBias[0], gyroBias[1], gyroBias[2], gyroMagSmooth, stillThreshold);
+    void immersive() {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        }
+    }
+    @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) immersive(); }
+
+    // ---------------- settings (built in code; dialog_settings.xml no longer used) ----------------
+    interface OnVal { void accept(int v); }
+    int dp(float d) { return (int) (d * getResources().getDisplayMetrics().density); }
+
+    void addSeek(LinearLayout root, String title, int min, int max, int cur, String unit, OnVal cb) {
+        TextView tv = new TextView(this); tv.setTextColor(0xFFB7C3D0); tv.setTextSize(13);
+        tv.setText(title + "  " + cur + unit);
+        SeekBar sb = new SeekBar(this); sb.setMax(max - min); sb.setProgress(cur - min);
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int pr, boolean u) { int v = min + pr; tv.setText(title + "  " + v + unit); cb.accept(v); }
+            public void onStartTrackingTouch(SeekBar s) {} public void onStopTrackingTouch(SeekBar s) {}
+        });
+        root.addView(tv); root.addView(sb);
+    }
+    void addSwitch(LinearLayout root, String title, boolean on, CompoundButton.OnCheckedChangeListener l) {
+        Switch sw = new Switch(this); sw.setText(title); sw.setTextColor(0xFFE6EDF3); sw.setTextSize(14);
+        sw.setChecked(on); sw.setOnCheckedChangeListener(l); root.addView(sw);
     }
 
     void showSettings() {
-        View root = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null);
-        dlgBiasText = root.findViewById(R.id.biasText);
-        dlgStillValue = root.findViewById(R.id.stillValue);
-        dlgProgress = root.findViewById(R.id.calibProgress);
-        dlgCalibBtn = root.findViewById(R.id.btnCalibrate);
-        Switch sw = root.findViewById(R.id.switchDriftGuard);
-        Switch tiltSw = root.findViewById(R.id.switchTiltInvert);
-        Switch hardSw = root.findViewById(R.id.switchHardness);
-        SeekBar seek = root.findViewById(R.id.seekStill);
-        SeekBar wheelYSeek = root.findViewById(R.id.seekWheelY);
-        TextView wheelYValue = root.findViewById(R.id.wheelYValue);
-        SeekBar wheelSizeSeek = root.findViewById(R.id.seekWheelSize);
-        TextView wheelSizeValue = root.findViewById(R.id.wheelSizeValue);
-        sw.setChecked(driftGuard);
-        tiltSw.setChecked(tiltInvert);
-        hardSw.setChecked(autoHardness);
-        wheelYSeek.setProgress(Math.round(wheelCenterY * 100));
-        wheelYValue.setText(Math.round(wheelCenterY * 100) + "%");
-        wheelSizeSeek.setProgress(Math.round(wheelSize * 100));
-        wheelSizeValue.setText(Math.round(wheelSize * 100) + "%");
-        seek.setProgress(Math.round(stillThreshold * 1000));
-        dlgStillValue.setText(String.format(Locale.US, "%.2f rad/s", stillThreshold));
-        dlgBiasText.setText(biasText());
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(0xFF121821); box.setPadding(dp(20), dp(18), dp(20), dp(14));
+        TextView head = new TextView(this); head.setText("SETTINGS"); head.setTextColor(0xFF34D399);
+        head.setTextSize(16); head.setPadding(0, 0, 0, dp(12)); box.addView(head);
 
-        AlertDialog dlg = new AlertDialog.Builder(this).setView(root).create();
-        sw.setOnCheckedChangeListener((b, on) -> {
-            driftGuard = on;
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("driftGuard", on).apply();
+        addSwitch(box, "Speed-sensitive hardness", autoHardness, (b, on) -> {
+            autoHardness = on; prefs().edit().putBoolean("autoHardness", on).apply();
         });
-        tiltSw.setOnCheckedChangeListener((b, on) -> {
-            tiltInvert = on;
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("tiltInvert", on).apply();
-            center(); // re-zero so flipping direction doesn't jump
+        addSeek(box, "Full-lock angle", 30, 90, Math.round(maxDeg), "°", v -> {
+            maxDeg = v; prefs().edit().putFloat("maxDeg", v).apply();
         });
-        hardSw.setOnCheckedChangeListener((b, on) -> {
-            autoHardness = on;
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("autoHardness", on).apply();
+        addSeek(box, "Wheel center Y", 80, 130, Math.round(wheelCenterY * 100), "%", v -> {
+            wheelCenterY = v / 100f; wheelView.centerYFrac = wheelCenterY; wheelView.postInvalidate();
+            prefs().edit().putFloat("wheelCenterY", wheelCenterY).apply();
         });
-        wheelYSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
-                wheelCenterY = pr / 100f;
-                wheelView.centerYFrac = wheelCenterY;
-                wheelView.postInvalidate();
-                wheelYValue.setText(pr + "%");
-            }
-            public void onStartTrackingTouch(SeekBar s) {}
-            public void onStopTrackingTouch(SeekBar s) {
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("wheelCenterY", wheelCenterY).apply();
-            }
+        addSeek(box, "Wheel size", 35, 80, Math.round(wheelSize * 100), "%", v -> {
+            wheelSize = v / 100f; wheelView.sizeFrac = wheelSize; wheelView.postInvalidate();
+            prefs().edit().putFloat("wheelSize", wheelSize).apply();
         });
-        wheelSizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
-                wheelSize = pr / 100f;
-                wheelView.sizeFrac = wheelSize;
-                wheelView.postInvalidate();
-                wheelSizeValue.setText(pr + "%");
-            }
-            public void onStartTrackingTouch(SeekBar s) {}
-            public void onStopTrackingTouch(SeekBar s) {
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("wheelSize", wheelSize).apply();
-            }
-        });
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int pr, boolean fromUser) {
-                stillThreshold = pr / 1000f;
-                dlgStillValue.setText(String.format(Locale.US, "%.2f rad/s", stillThreshold));
-                if (dlgBiasText != null) dlgBiasText.setText(biasText());
-            }
-            public void onStartTrackingTouch(SeekBar s) {}
-            public void onStopTrackingTouch(SeekBar s) {
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("stillThresh", stillThreshold).apply();
-            }
-        });
-        dlgCalibBtn.setOnClickListener(v -> startCalibration());
-        root.findViewById(R.id.btnClose).setOnClickListener(v -> dlg.dismiss());
-        root.findViewById(R.id.btnReset).setOnClickListener(v -> {
-            calibrating = false;
-            btn.put("dip", false);
-            btn.put("lights", false);
-            ((Button) findViewById(R.id.btnLights)).setSelected(false);
-            ((Button) findViewById(R.id.btnDipper)).setSelected(false);
-            gyroBias[0] = gyroBias[1] = gyroBias[2] = 0f;
-            driftGuard = true; stillThreshold = 0.08f; wheelMode = true;
-            autoHardness = true; wheelCenterY = 1.02f; wheelView.centerYFrac = wheelCenterY;
-            wheelSize = 0.55f; wheelView.sizeFrac = wheelSize; wheelView.postInvalidate();
-            targetIp = "127.0.0.1"; manualIp = false; throttle = brake = 0f;
-            if (autoStatus != null) autoStatus.setText("AUTO · searching…");
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply();
-            sw.setChecked(true); tiltSw.setChecked(true); tiltInvert = true; seek.setProgress(80);
-            hardSw.setChecked(true); wheelYSeek.setProgress(102); wheelYValue.setText("102%");
-            wheelSizeSeek.setProgress(55); wheelSizeValue.setText("55%");
-            throttle = brake = 0f;
-            ipEdit.setText(targetIp);
-            if (dlgBiasText != null) dlgBiasText.setText(biasText());
-            center();
-            buzz(60);
-        });
-        dlg.setOnDismissListener(d -> { dlgBiasText = null; dlgProgress = null; dlgCalibBtn = null; calibrating = false; });
-        dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+
+        LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(16), 0, 0);
+        Button reset = new Button(this); reset.setText("RESET"); reset.setTextColor(0xFFEF4444);
+        Button close = new Button(this); close.setText("CLOSE"); close.setTextColor(0xFFE6EDF3);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(reset, lp); row.addView(close, lp); box.addView(row);
+
+        ScrollView sc = new ScrollView(this); sc.addView(box);
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(sc).create();
+        reset.setOnClickListener(v -> { resetAll(); dlg.dismiss(); });
+        close.setOnClickListener(v -> dlg.dismiss());
         dlg.show();
-        // landscape phones are short: cap dialog at 92% x 85% of screen (content scrolls)
-        android.view.Window w = dlg.getWindow();
+        Window w = dlg.getWindow();
         if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0xFF121821));
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
             w.setLayout((int) (dm.widthPixels * 0.92), (int) (dm.heightPixels * 0.85));
         }
     }
 
-    void startCalibration() {
-        calibrating = true;
-        calibStartMs = SystemClock.elapsedRealtime();
-        calibSum[0] = calibSum[1] = calibSum[2] = 0;
-        calibCount = 0;
-        if (dlgCalibBtn != null) dlgCalibBtn.setText("CALIBRATING… KEEP PHONE PERFECTLY STILL");
-        if (dlgProgress != null) dlgProgress.setProgress(0);
-        buzz(40);
+    void resetAll() {
+        prefs().edit().clear().apply();
+        autoHardness = true; wheelCenterY = 1.02f; wheelSize = 0.55f; maxDeg = 60f; gainIdx = 1;
+        wheelView.centerYFrac = wheelCenterY; wheelView.sizeFrac = wheelSize; wheelView.postInvalidate();
+        modeBtn.setText("GAIN: " + GAIN_LBL[gainIdx]);
+        targetIp = ""; manualIp = false; addr = null; addrDirty = true;
+        throttle = brake = 0f; btnMask = 0; touchAngleDeg = 0f; flushPending = 3;
+        autoStatus.setText("AUTO · searching…"); ipEdit.setText("");
+        for (int id : new int[]{R.id.btnIndL, R.id.btnIndR, R.id.btnHazard, R.id.btnLights, R.id.btnDipper,
+                R.id.btnHorn, R.id.btnHandbrake, R.id.btnCam1, R.id.btnCam2, R.id.btnCam3, R.id.btnF5,
+                R.id.btnThrottle, R.id.btnBrake}) findViewById(id).setSelected(false);
+        buzz(60);
     }
 
-    void onGyroSample(float x, float y, float z) {
-        rawGyro[0] = x; rawGyro[1] = y; rawGyro[2] = z;
-        float cx = x - gyroBias[0], cy = y - gyroBias[1], cz = z - gyroBias[2];
-        float mag = (float) Math.sqrt(cx*cx + cy*cy + cz*cz);
-        gyroMagSmooth += 0.15f * (mag - gyroMagSmooth);
-
-        long now = SystemClock.elapsedRealtime();
-        if (calibrating) {
-            // moved too much? restart the 3s window instead of learning garbage
-            if (mag > 0.35f) {
-                calibStartMs = now; calibSum[0] = calibSum[1] = calibSum[2] = 0; calibCount = 0;
-                if (dlgCalibBtn != null) dlgCalibBtn.setText("MOVED — KEEP STILL…");
-            } else {
-                calibSum[0] += x; calibSum[1] += y; calibSum[2] += z; calibCount++;
-            }
-            long elapsed = now - calibStartMs;
-            if (dlgProgress != null) dlgProgress.setProgress((int) Math.min(100, elapsed * 100 / CALIB_MS));
-            if (elapsed >= CALIB_MS && calibCount > 20) {
-                gyroBias[0] = (float) (calibSum[0] / calibCount);
-                gyroBias[1] = (float) (calibSum[1] / calibCount);
-                gyroBias[2] = (float) (calibSum[2] / calibCount);
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putFloat("biasX", gyroBias[0]).putFloat("biasY", gyroBias[1]).putFloat("biasZ", gyroBias[2]).apply();
-                calibrating = false;
-                center(); // zero steering against the now-stable phone
-                if (dlgCalibBtn != null) dlgCalibBtn.setText("✓ CALIBRATED — BIAS SAVED");
-                buzz(150);
-            }
-        }
-        if (dlgBiasText != null) dlgBiasText.setText(biasText());
-    }
-
-    // ---------------- sensors (quaternion math in steering/SteeringMath) ----------------
-
-    /** nlerp qRef toward qCur by small alpha (drift guard slew toward zero). */
-    void slewRefTowardCur(float alpha) {
-        if (qRef == null || qCur == null) return;
-        float dot = 0; for (int i = 0; i < 4; i++) dot += qRef[i] * qCur[i];
-        float s = dot < 0 ? -1f : 1f;
-        float n = 0;
-        for (int i = 0; i < 4; i++) { qRef[i] += alpha * (s * qCur[i] - qRef[i]); n += qRef[i] * qRef[i]; }
-        n = (float) Math.sqrt(n); if (n > 1e-9) for (int i = 0; i < 4; i++) qRef[i] /= n;
-    }
-
-    void registerSensors() {
-        Sensor rv = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
-        if (rv == null) rv = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-        if (rv != null) sensorManager.registerListener(this, rv, SensorManager.SENSOR_DELAY_FASTEST);
-        else steerReadout.setText("NO SENSOR");
-        Sensor gyro = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
-        if (gyro != null) sensorManager.registerListener(this, gyro, SensorManager.SENSOR_DELAY_FASTEST);
-    }
-    void unregisterSensors() { if (sensorManager != null) sensorManager.unregisterListener(this); }
-    /** TOUCH mode: gyro fully disabled (no sensors, no deadzone/calibration/drift-guard); ticker drives UI. */
-    void applySteerMode() {
-        uiHandler.removeCallbacks(touchTicker);
-        if (steerMode == 2) {
-            unregisterSensors();
-            if (resumed) uiHandler.post(touchTicker);
-        } else if (resumed) {
-            registerSensors();
-        }
-    }
-    void updateDisp(float disp) {
-        wheelView.setAngle(disp);
-        steerReadout.setText(String.format(Locale.US, "%+.1f°", disp));
-        steerReadout.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
-        if (centerAngle != null) {
-            centerAngle.setText(String.format(Locale.US, "%+.1f°", disp));
-            centerAngle.setTextColor(Math.abs(disp) > 40 ? 0xFFEF4444 : 0xFF34D399);
-        }
-    }
-    void updateStatusUi(long now) {
-        if (now - lastUiMs <= 250) return;
-        lastUiMs = now;
-        if (speedReadout != null) speedReadout.setText(speedKmh + " km/h");
-        // status tiers: PAUSED > LIVE (fresh bridge heartbeat) > CONNECTING/SENT > NO LINK
-        if (!streaming) {
-            linkStatus.setText("[paused]");
-            linkStatus.setTextColor(0xFFEF4444);
-        } else {
-            long age = lastBridgeMsgMs > 0 ? now - lastBridgeMsgMs : Long.MAX_VALUE;
-            if (age < 2000) {
-                linkStatus.setText("● LIVE " + bridgeMode + " " + (rttEmaMs > 0 ? Math.round(rttEmaMs) + "ms" : packetsSent));
-                linkStatus.setTextColor(0xFF34D399);
-            } else if (tcpUp) {
-                linkStatus.setText("◌ TCP · NO HB");
-                linkStatus.setTextColor(0xFFFBBF24);
-            } else if (linkOk) {
-                linkStatus.setText("◌ SENT · NO REPLY");
-                linkStatus.setTextColor(0xFFFBBF24);
-            } else {
-                linkStatus.setText("○ NO LINK");
-                linkStatus.setTextColor(0xFFEF4444);
-            }
-        }
-    }
-
-    @Override public void onSensorChanged(SensorEvent e) {
-        if (steerMode == 2) return; // TOUCH mode: gyro disabled, ignore sensor events entirely
-        if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) {
-            onGyroSample(e.values[0], e.values[1], e.values[2]);
-            return;
-        }
-        float[] q = SteeringMath.quatFromRotationVector(e.values);
-        float a;
-        long now = SystemClock.elapsedRealtime();
-        synchronized (this) {
-            qCur = q;
-            if (qRef == null) qRef = q.clone();
-            // drift guard: phone genuinely still for a while -> creep the reference to current pose
-            boolean still = gyroMagSmooth < stillThreshold;
-            if (still) { if (stillSinceMs < 0) stillSinceMs = now; } else stillSinceMs = -1;
-            if (driftGuard && !calibrating && still && stillSinceMs > 0 && now - stillSinceMs > STILL_HOLD_MS) {
-                slewRefTowardCur(0.008f);
-            }
-            float roll = SteeringMath.rollX(SteeringMath.qMul(q, SteeringMath.qConj(qRef)));
-            float raw = SteeringMath.wrap180(steerMode == 0 ? SteeringMath.yawZ(SteeringMath.qMul(q, SteeringMath.qConj(qRef))) : (tiltInvert ? -roll : roll));
-            // spike rejection: magnetic/fusion jumps show as huge one-sample leaps; hold last good angle.
-            float jump = Math.abs(SteeringMath.wrap180(raw - lastRawDeg));
-            if (jump > 45f && spikeStreak < 10) {
-                spikeStreak++;
-                a = angleDeg;
-            } else {
-                spikeStreak = 0;
-                lastRawDeg = raw;
-                float stepped = angleDeg + SMOOTH * (raw - angleDeg);
-                float delta = Math.max(-3f, Math.min(3f, stepped - angleDeg)); // max slew per sample
-                angleDeg += delta;
-                a = angleDeg;
-            }
-        }
-        updateDisp(a);
-        updateStatusUi(now);
-    }
-    @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
-
-    // ---------------- transport ----------------
-    String buildJson() {
+    // ---------------- discovery (UDP beacon 42425) ----------------
+    void startDiscovery() {
         try {
-            JSONObject o = new JSONObject();
-            o.put("v", 2);
-            if (steerMode == 2) o.put("mode", "touch"); // bridge skips deadzone/center-offset for touch
-            float a; synchronized (this) { a = steerMode == 2 ? touchAngleDeg : angleDeg; }
-            o.put("steer", (double) a);
-            o.put("thr", (double) throttle);
-            o.put("brk", (double) brake);
-            o.put("ts", SystemClock.elapsedRealtime());
-            o.put("rtt", Math.round(rttEmaMs));
-            JSONObject b = new JSONObject();
-            for (Map.Entry<String, Boolean> en : new HashMap<>(btn).entrySet()) b.put(en.getKey(), en.getValue() ? 1 : 0);
-            o.put("btn", b);
-            return o.toString() + "\n";
-        } catch (Exception ex) { return null; }
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null) { WifiManager.MulticastLock ml = wm.createMulticastLock("gyrowheel-disc"); ml.setReferenceCounted(false); ml.acquire(); }
+        } catch (Exception ignored) {}
+        Thread t = new Thread(() -> {
+            try (DatagramSocket sock = new DatagramSocket(null)) {
+                sock.setReuseAddress(true); sock.setBroadcast(true); sock.setSoTimeout(3000);
+                sock.bind(new InetSocketAddress(BEACON_PORT));
+                byte[] disc = "DISCOVER".getBytes("UTF-8");
+                byte[] buf = new byte[256];
+                InetAddress bc = InetAddress.getByName("255.255.255.255");
+                sock.send(new DatagramPacket(disc, disc.length, bc, BEACON_PORT));
+                while (!Thread.currentThread().isInterrupted()) {
+                    try {
+                        DatagramPacket p = new DatagramPacket(buf, buf.length);
+                        sock.receive(p);
+                        String msg = new String(p.getData(), p.getOffset(), p.getLength(), "UTF-8").trim();
+                        if (!msg.startsWith("GYROWHEEL_BRIDGE")) continue;
+                        String src = p.getAddress().getHostAddress();
+                        if (manualIp || src.equals(targetIp)) {
+                            if (!manualIp) runOnUiThread(() -> autoStatus.setText("AUTO · " + src));
+                            continue;
+                        }
+                        targetIp = src; addrDirty = true;
+                        prefs().edit().putString("ip", src).putBoolean("manualIp", false).apply();
+                        runOnUiThread(() -> { ipEdit.setText(src); autoStatus.setText("AUTO · " + src); });
+                    } catch (java.net.SocketTimeoutException e) {
+                        sock.send(new DatagramPacket(disc, disc.length, bc, BEACON_PORT));
+                    } catch (Exception e) { if (sock.isClosed()) break; }
+                }
+            } catch (Exception e) { Log.e("GyroWheel", "discovery failed", e); }
+        });
+        t.setDaemon(true); t.start();
     }
 
+    // ---------------- transport (single sender + reader) ----------------
     void noteBridgeMsg(String line) {
-        if (line == null) return;
         line = line.trim();
         if (line.startsWith("HELLO") || line.startsWith("HB")) {
             String[] p = line.split("\\s+");
-            if (p.length > 1 && !p[1].equals(bridgeMode)) Log.e("GyroWheel", "bridge msg: " + line);
             if (p.length > 1) bridgeMode = p[1];
-            if (p.length > 2) { try { speedKmh = Integer.parseInt(p[2]); } catch (Exception ignored) {} }
+            if (p.length > 2) try { speedKmh = Integer.parseInt(p[2]); } catch (Exception ignored) {}
             lastBridgeMsgMs = SystemClock.elapsedRealtime();
         } else if (line.startsWith("PONG")) {
-            lastBridgeMsgMs = SystemClock.elapsedRealtime(); // PONGs prove bridge liveness too
+            lastBridgeMsgMs = SystemClock.elapsedRealtime();
             try {
-                long sentAt = Long.parseLong(line.substring(4).trim());
-                float sample = SystemClock.elapsedRealtime() - sentAt;
-                if (sample >= 0 && sample < 5000) rttEmaMs = rttEmaMs == 0 ? sample : rttEmaMs * 0.8f + sample * 0.2f;
+                float sample = SystemClock.elapsedRealtime() - Long.parseLong(line.substring(5).trim());
+                if (sample >= 0 && sample < 5000) rttEma = rttEma == 0 ? sample : rttEma * 0.8f + sample * 0.2f;
             } catch (Exception ignored) {}
         }
     }
-    void startTcpReader(Socket s) {
+
+    void startReader(DatagramSocket udp) {
         Thread t = new Thread(() -> {
-            try {
-                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), "UTF-8"));
-                String line;
-                while ((line = r.readLine()) != null) noteBridgeMsg(line);
-                Log.e("GyroWheel", "tcp reader EOF");
-            } catch (Exception e) {
-                Log.e("GyroWheel", "tcp reader died", e);
-            }
-            if (currentTcp == s) tcpUp = false; // don't clobber a newer connection
-        });
-        t.setDaemon(true); t.start();
-    }
-    void startUdpReader(DatagramSocket s) {
-        // one reader per socket instance: after a flush closes the socket, the re-enabled
-        // sender creates a fresh socket and must get a fresh reader (guard flag was the bug)
-        udpReaderStarted = true;
-        Thread t = new Thread(() -> {
-            byte[] buf = new byte[128];
-            while (true) {
-                if (targetIp.startsWith("127.")) { try { Thread.sleep(200); } catch (Exception ignored) {} continue; }
+            byte[] b = new byte[128];
+            while (!udp.isClosed()) {
                 try {
-                    DatagramPacket p = new DatagramPacket(buf, buf.length);
-                    s.receive(p);
+                    DatagramPacket p = new DatagramPacket(b, b.length);
+                    udp.receive(p);
                     noteBridgeMsg(new String(p.getData(), p.getOffset(), p.getLength(), "UTF-8"));
-                } catch (java.net.SocketTimeoutException e) {
-                    // loop again; freshness judged by timestamp in UI
-                } catch (Exception e) {
-                    if (s.isClosed()) break;
-                }
+                } catch (java.net.SocketTimeoutException ignored) {
+                } catch (Exception e) { if (udp.isClosed()) break; }
             }
         });
         t.setDaemon(true); t.start();
     }
 
+    void packSend(DatagramSocket udp, boolean flush) throws Exception {
+        buf.clear();
+        buf.put(MAGIC).putInt(seq++).putLong(SystemClock.elapsedRealtime());
+        buf.putFloat(flush ? 0f : clamp(touchAngleDeg / maxDeg, -1f, 1f));
+        buf.putFloat(flush ? 0f : throttle).putFloat(flush ? 0f : brake);
+        buf.putInt(flush ? 0 : btnMask);
+        buf.putShort((short) Math.min(65535, Math.round(rttEma)));
+        buf.put((byte) (flush ? 1 : 0)).put((byte) 0);
+        pkt.setAddress(addr); pkt.setPort(PC_PORT); pkt.setLength(PKT_LEN);
+        udp.send(pkt);
+    }
+
     void startSender() {
-        sendThread = new Thread(() -> {
-            Socket tcp = null; OutputStream tcpOut = null; DatagramSocket udp = null;
+        Thread t = new Thread(() -> {
+            DatagramSocket udp = null; long lastSend = 0;
             while (!Thread.currentThread().isInterrupted()) {
                 try {
-                    if (!streaming) {
-                        linkOk = false; tcpUp = false;
-                        if (flushRequested) {
-                            flushRequested = false;
-                            // best-effort flush marker, then close sockets to drop queued/OS-buffered packets
-                            try {
-                                String fm = "{\"v\":2,\"ctrl\":\"flush\",\"ts\":" + SystemClock.elapsedRealtime() + "}\n";
-                                byte[] fd = fm.getBytes("UTF-8");
-                                if (tcpOut != null && tcp != null && !tcp.isClosed()) { tcpOut.write(fd); tcpOut.flush(); }
-                                else if (udp != null) udp.send(new DatagramPacket(fd, fd.length, InetAddress.getByName(targetIp), PC_PORT));
-                            } catch (Exception ignored) {}
-                            try { if (tcp != null) tcp.close(); } catch (Exception ignored) {}
-                            try { if (udp != null) udp.close(); } catch (Exception ignored) {}
-                            tcp = null; tcpOut = null; udp = null;
-                            lastBridgeMsgMs = 0;
-                        }
-                        Thread.sleep(SEND_MS); continue;
+                    if (udp == null) { udp = new DatagramSocket(); udp.setSoTimeout(500); startReader(udp); }
+                    if (addrDirty || addr == null) {
+                        addrDirty = false; String ip = targetIp;
+                        addr = ip.isEmpty() ? null : InetAddress.getByName(ip);
                     }
-                    String msg = buildJson();
-                    if (msg == null) continue;
-                    byte[] data = msg.getBytes("UTF-8");
-                    if (targetIp.startsWith("127.")) {
-                        transport = "TCP";
-                        if (tcp == null || tcp.isClosed()) {
-                            tcp = new Socket(InetAddress.getByName(targetIp), PC_PORT);
-                            tcp.setTcpNoDelay(true); tcpOut = tcp.getOutputStream();
-                            tcpUp = true; currentTcp = tcp;
-                            startTcpReader(tcp);
-                        }
-                        tcpOut.write(data); tcpOut.flush();
-                    } else {
-                        transport = "UDP";
-                        if (udp == null) {
-                            udp = new DatagramSocket();
-                            udp.setSoTimeout(300);
-                            startUdpReader(udp);
-                        }
-                        udp.send(new DatagramPacket(data, data.length, InetAddress.getByName(targetIp), PC_PORT));
+                    long now = SystemClock.elapsedRealtime();
+                    if (addr != null && flushPending > 0) {
+                        packSend(udp, true); flushPending--; lastSend = now;
+                    } else if (addr != null && resumed && streaming && (dirty || now - lastSend >= KEEPALIVE_MS)) {
+                        dirty = false; packSend(udp, false); lastSend = now; linkOk = true; packetsSent++;
                     }
-                    linkOk = true; packetsSent++;
-                    Thread.sleep(SEND_MS); // pace to ~60 Hz (was missing on success path)
+                    LockSupport.parkNanos(20_000_000L); // wake on kick or ≤20 ms
                 } catch (Exception ex) {
-                    linkOk = false; tcpUp = false;
-                    Log.e("GyroWheel", "send failed, reconnecting", ex);
-                    try { if (tcp != null) tcp.close(); } catch (Exception ignored) {}
-                    tcp = null; tcpOut = null;
+                    linkOk = false; Log.e("GyroWheel", "send failed", ex);
                     try { Thread.sleep(300); } catch (Exception ignored) {}
                 }
             }
         });
-        sendThread.setDaemon(true); sendThread.start();
+        t.setDaemon(true); t.start(); sendThread = t;
     }
 
     @Override protected void onResume() {
         super.onResume();
-        resumed = true;
-        applySteerMode(); // TOUCH: sensors stay off, ticker drives UI; WHEEL/TILT: register sensors
+        resumed = true; immersive();
+        if (wifiLock != null) { try { wifiLock.acquire(); } catch (Exception ignored) {} } // latency opt only; never crash onResume
+        lastTick = SystemClock.elapsedRealtime();
+        ui.removeCallbacks(ticker); ui.post(ticker);
+        kick();
     }
     @Override protected void onPause() {
         super.onPause();
-        resumed = false;
-        uiHandler.removeCallbacks(touchTicker);
-        unregisterSensors();
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putFloat("thr", throttle).putFloat("brk", brake).apply();
+        resumed = false; ui.removeCallbacks(ticker);
+        flushPending = 3;                       // bridge releases controls immediately
+        if (wifiLock != null) { try { if (wifiLock.isHeld()) wifiLock.release(); } catch (Exception ignored) {} }
     }
 }
