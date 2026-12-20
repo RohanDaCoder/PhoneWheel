@@ -1,0 +1,3 @@
+/* Official BrunnerInnovation vJoy 2.2.2.0 setup, embedded for first-run driver install.
+ * Downloaded and SHA-256-verified by build_bridge.ps1 (bridge-c/vjoy-setup.exe, gitignored). */
+101 RCDATA "vjoy-setup.exe"

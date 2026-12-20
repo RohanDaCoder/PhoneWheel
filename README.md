@@ -83,11 +83,11 @@ cd ..
 
 Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1, compileSdk 36, minSdk 26, targetSdk 34. Signing key lives in `signing/debug.keystore` (gitignored - back it up; losing it requires uninstall before reinstall).
 
-**C bridge (`bridge-c/main.c`, single file, ~75 KB exe):** the only bridge - UDP vJoy ingest, LAN beacon, vJoy FFI (no HTTP server).
+**C bridge (`bridge-c/main.c`):** the only bridge - UDP ingest, LAN beacon, vJoy driver ioctl (no DLL, no HTTP server). The build embeds the official signed vJoy 2.2.2.0 installer (MIT, see `bridge-c/vJoy-LICENSE.txt`): on a PC without the vJoy driver (or without Device 1 configured), first run installs it (one UAC prompt, possible reboot) and configures Device 1 (axes X/Z/Rz, 16 buttons), then starts normally. If vJoy device 1 is already owned by another feeder, it exits with a "busy" message. ETS2's one-time Controls assignment (see ETS2 setup) is still manual.
 
 ```powershell
-& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/gyrowheel-bridge-c.exe bridge-c/main.c -lws2_32 -lm
-.\bridge-c\gyrowheel-bridge-c.exe [--console]
+.\build_bridge.ps1                   # download+verify pinned vJoy setup, embed, gcc -> bridge-c\gyrowheel-bridge-c.exe
+.\bridge-c\gyrowheel-bridge-c.exe [--console] [--extract-vjoy-setup <path>]
 ```
 
 ## Layout
@@ -96,11 +96,12 @@ Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1, compileSdk 36, minSdk 26, tar
 android-app/   Gradle root (settings.gradle.kts, build.gradle.kts, gradlew, gradle/wrapper, keystore.properties.example)
                app/src/main/ (AndroidManifest.xml, res/: layout, drawables/vector icons, themes)
                app/src/main/java/me/rohandacoder/gyrowheel/ (MainActivity, ui/SteeringView)
-bridge-c/      main.c (single-file C bridge: UDP ingest, LAN beacon, vJoy FFI, console live line)
+bridge-c/      main.c (single-file C bridge: UDP ingest, LAN beacon, direct vJoy-driver ioctl, first-run installer bootstrap, console live line)
+               vjoy.rc + vjoy-descriptor.h + vJoy-LICENSE.txt (embedded setup, Device 1 config, MIT notice)
 signing/       debug.keystore (gitignored)
-build/         intermediates (gitignored, regenerable)
 run.ps1        one-click: install/launch app + adb reverse + bridge (exe preferred)
 build_apk.ps1  Gradle release APK build + root copy + signature check
+build_bridge.ps1 bridge build (pinned vJoy setup embed + gcc)
 ```
 
 Game (this machine): `D:\ETS2\Bus Sim Network Base Game\game\bin\win_x64\eurotrucks2.exe`
