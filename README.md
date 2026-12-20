@@ -83,7 +83,7 @@ cd ..
 
 Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1, compileSdk 36, minSdk 26, targetSdk 34. Signing key lives in `signing/debug.keystore` (gitignored - back it up; losing it requires uninstall before reinstall).
 
-**C bridge (`bridge-c/main.c`):** the only bridge - UDP ingest, LAN beacon, vJoy driver ioctl (no DLL, no HTTP server). The build embeds the official signed vJoy 2.2.2.0 installer (MIT, see `bridge-c/vJoy-LICENSE.txt`): on a PC without the vJoy driver (or without Device 1 configured), first run installs it (one UAC prompt, possible reboot) and configures Device 1 (axes X/Z/Rz, 16 buttons), then starts normally. If vJoy device 1 is already owned by another feeder, it exits with a "busy" message. ETS2's one-time Controls assignment (see ETS2 setup) is still manual.
+**C bridge (`bridge-c/main.c`):** the only bridge - UDP ingest, LAN beacon, vJoy driver ioctl (no DLL, no HTTP server). The build embeds the official signed vJoy 2.2.2.0 installer (MIT, see `bridge-c/vJoy-LICENSE.txt`): on a PC without the vJoy driver (or without Device 1 configured), first run installs it (one UAC prompt, possible reboot) and configures Device 1 (axes X/Z/Rz, 16 buttons), then starts normally. If vJoy device 1 is already owned by another feeder, it exits with a "busy" message. ETS2's one-time Controls assignment (see ETS2 setup) is still manual. **Protocol v2 (GW2T):** phone and bridge must both be protocol 2 — mismatches show INCOMPATIBLE on the phone and are dropped by the bridge (no vJoy output).
 
 ```powershell
 .\build_bridge.ps1                   # download+verify pinned vJoy setup, embed, gcc -> bridge-c\gyrowheel-bridge-c.exe
@@ -94,8 +94,8 @@ Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1, compileSdk 36, minSdk 26, tar
 
 ```
 android-app/   Gradle root (settings.gradle.kts, build.gradle.kts, gradlew, gradle/wrapper, keystore.properties.example)
-               app/src/main/ (AndroidManifest.xml, res/: layout, drawables/vector icons, themes)
-               app/src/main/java/me/rohandacoder/gyrowheel/ (MainActivity, ui/SteeringView)
+               app/src/main/ (AndroidManifest.xml, res/: drawables incl. nodpi textures, values)
+               app/src/main/kotlin/me/rohandacoder/gyrowheel/ (MainActivity + Compose UI in ui/, isolated net/ protocol+client)
 bridge-c/      main.c (single-file C bridge: UDP ingest, LAN beacon, direct vJoy-driver ioctl, first-run installer bootstrap, console live line)
                vjoy.rc + vjoy-descriptor.h + vJoy-LICENSE.txt (embedded setup, Device 1 config, MIT notice)
 signing/       debug.keystore (gitignored)
