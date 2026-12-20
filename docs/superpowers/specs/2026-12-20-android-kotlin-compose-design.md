@@ -25,6 +25,9 @@ In scope:
   protocol versions can connect and play.
 - Steering wheel composable is texture-ready: an optional painter can
   replace the vector drawing later without touching drag/logic code.
+- Supplied textures integrated now (staged in `TEMP_ASSETS/`, copied to
+  `res/drawable-nodpi/` at implementation): steering wheel rim, accelerator
+  and brake pedal faces, handbrake switch on/off faces.
 - Identical SharedPreferences keys/defaults, so existing installs migrate.
 - Identical link-status strings/colors, gain presets, speed-sensitive
   hardness and dt-correct spring-back math.
@@ -34,7 +37,8 @@ Out of scope:
 
 - Bridge behavior changes beyond the v2 protocol versioning below
   (transport, beacon timing, vJoy output unchanged).
-- The wheel texture asset itself (seam only; vector drawing ships now).
+- New texture assets beyond the five supplied (the painter seam remains
+  for future swaps).
 - New features, gestures, or visual redesign beyond parity recreation.
 - Unit/UI test suites (verification is build + on-device checks).
 - Changing applicationId, signing, minSdk 26, targetSdk 34, compileSdk 36.
@@ -65,14 +69,20 @@ New (under `android-app/app/src/main/kotlin/me/rohandacoder/gyrowheel/`):
   marker) plus `pointerInput` drag (pointer-id tracking, `atan2` delta x
   `touchGain()`, clamp ±90°, cancel releases). System-gesture exclusion for
   the wheel bounds on API 29+. Texture seam: optional `texture: Painter`
-  parameter (default null = vector drawing); when supplied, the rim/spokes
-  are drawn from the image with the same rotation/geometry, so a future
-  wheel texture is a drop-in asset change with no logic edits.
+  parameter (default null = vector drawing); the screen passes the supplied
+  `steering_wheel` texture by default. Textured mode draws the image
+  circle-clipped and rotated by the wheel angle under the ticks/arc/labels
+  (all still drawn), scaled so the texture rim matches the tick-ring
+  radius; scale factor tuned against a device screenshot. Future texture
+  swaps are asset-only changes.
 - `ui/PanelControls.kt` — palette (from current `colors.xml`), panel,
   hold-button (press/release pointer semantics with pressed styling),
-  chip buttons, pedal buttons, IP text field (`BasicTextField` styled as
-  the current chip), reusing existing vector drawables via
-  `painterResource`.
+  chip buttons, IP text field (`BasicTextField` styled as the current
+  chip), reusing existing vector drawables via `painterResource`.
+  Textured controls: pedals render their supplied textures (center-crop
+  into the pedal cell, BRAKE/THROTTLE labels retained, pressed emphasis);
+  the handbrake shows the off face by default and the lit on face while
+  held (momentary semantics unchanged).
 - `ui/SettingsDialog.kt` — Compose `Dialog` replicating the in-code Java
   dialog: auto-hardness switch, sliders (full-lock 30-90 deg, wheel center
   Y 80-130%, wheel size 35-80%), RESET (clear prefs + restore defaults +
@@ -89,7 +99,10 @@ Deleted:
 
 Kept: manifest (same activity FQN `me.rohandacoder.gyrowheel.MainActivity`,
 permissions incl. WAKE_LOCK fix), vector `ic_*.xml` drawables,
-`ic_launcher`, Gradle signing/release configuration.
+`ic_launcher`, Gradle signing/release configuration. Supplied textures
+land in `res/drawable-nodpi/` (`steering_wheel`, `accelerator`, `brake`,
+`handbrake_on`, `handbrake_off`); `TEMP_ASSETS/` staging is removed after
+the copy.
 
 ### Build
 
@@ -167,7 +180,8 @@ Gates:
    (panels, buttons, wheel, readouts present; link status tier sane).
 6. Interaction checks via adb taps/swipes: GAIN cycles text, STREAM
    toggles (flush path), settings dialog opens/sliders move, wheel drag
-   changes the angle readout and springs back on release.
+   changes the angle readout and springs back on release, handbrake face
+   swaps on/off while held, pedal textures visible with labels readable.
 7. End-to-end version checks: rebuilt v2 bridge + phone shows LIVE and
    steering works; current v1 bridge exe + v2 phone shows INCOMPATIBLE
    from the beacon and produces no vJoy output; (optional) v1 phone +
