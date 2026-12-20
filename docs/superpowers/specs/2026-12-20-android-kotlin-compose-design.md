@@ -6,8 +6,8 @@ Status: Approved design
 ## Goal
 
 Replace the Java/Views Android client with a full Kotlin + Jetpack Compose
-implementation, preserving all behavior: GW1T UDP protocol, LAN discovery,
-steering math, settings, and visuals.
+implementation, preserving all behavior: versioned GW2 UDP protocol, LAN
+discovery, steering math, settings, and visuals.
 
 ## Scope
 
@@ -19,6 +19,12 @@ In scope:
 - Networking/state logic ported to Kotlin with identical semantics:
   sender thread (park 20 ms, 50 ms keepalive, flush x3), discovery thread
   (UDP 42425 beacon, MANUAL pin), reader thread (HELLO/PONG, RTT EMA).
+- Networking isolated in a `net/` layer with no UI/Android-view coupling,
+  so protocol changes are contained to `net/` + the bridge mirror.
+- Protocol v2 with version exchange (below): only matching client/server
+  protocol versions can connect and play.
+- Steering wheel composable is texture-ready: an optional painter can
+  replace the vector drawing later without touching drag/logic code.
 - Identical SharedPreferences keys/defaults, so existing installs migrate.
 - Identical link-status strings/colors, gain presets, speed-sensitive
   hardness and dt-correct spring-back math.
@@ -26,7 +32,9 @@ In scope:
 
 Out of scope:
 
-- Protocol or bridge changes (bridge exe untouched; GW1T bytes identical).
+- Bridge behavior changes beyond the v2 protocol versioning below
+  (transport, beacon timing, vJoy output unchanged).
+- The wheel texture asset itself (seam only; vector drawing ships now).
 - New features, gestures, or visual redesign beyond parity recreation.
 - Unit/UI test suites (verification is build + on-device checks).
 - Changing applicationId, signing, minSdk 26, targetSdk 34, compileSdk 36.
@@ -37,16 +45,29 @@ Out of scope:
 
 New (under `android-app/app/src/main/kotlin/me/rohandacoder/gyrowheel/`):
 
-- `MainActivity.kt` — activity, state holder, network threads, ticker
+- `MainActivity.kt` — activity, app-layer state holder, ticker
   (`LaunchedEffect` loop while resumed driving spring-back/readouts/status),
   immersive mode, keep-screen-on, WifiLock lifecycle (guarded acquire/
-  release, `isHeld()` check), haptics.
+  release, `isHeld()` check), haptics. Owns `DriveControls` (volatile
+  angle/throttle/brake/buttons/streaming) that the UI writes and the
+  network layer reads via a supplier lambda; constructs the client.
+- `net/Protocol.kt` — pure Kotlin, no Android UI types: ports, magic,
+  `PROTOCOL_VERSION`, packet encode/decode (36-byte little-endian layout),
+  beacon/HELLO format + parse. The single place protocol bytes are defined.
+- `net/GyroWheelClient.kt` — transport threads (discovery, sender, reader)
+  and link-state machine. No Compose/View/R references. Callbacks expose
+  immutable snapshots (link tier, server protocol version, bridge mode,
+  speed, RTT) for the UI to render. Lifecycle: `start()`, `setResumed()`,
+  `setStreaming()`, `setTargetIp(ip, manual)`.
 - `ui/SteeringWheel.kt` — `SteeringWheel` composable: Canvas port of
   `SteeringView` (ticks -50..50 step 10, major every 30, -50/0/+50 labels,
   glow+arc clamped at ±50, red beyond 40°, rotating rim/spokes, hub, top
   marker) plus `pointerInput` drag (pointer-id tracking, `atan2` delta x
   `touchGain()`, clamp ±90°, cancel releases). System-gesture exclusion for
-  the wheel bounds on API 29+.
+  the wheel bounds on API 29+. Texture seam: optional `texture: Painter`
+  parameter (default null = vector drawing); when supplied, the rim/spokes
+  are drawn from the image with the same rotation/geometry, so a future
+  wheel texture is a drop-in asset change with no logic edits.
 - `ui/PanelControls.kt` — palette (from current `colors.xml`), panel,
   hold-button (press/release pointer semantics with pressed styling),
   chip buttons, pedal buttons, IP text field (`BasicTextField` styled as
@@ -88,14 +109,44 @@ permissions incl. WAKE_LOCK fix), vector `ic_*.xml` drawables,
 
 ### Data flow
 
-- Volatile sender/UI shared fields keep today's semantics; Compose reads
-  snapshots refreshed by the ticker loop (angle readouts ~100 ms, status
-  ~250 ms, wheel spring-back per frame while resumed).
+- Volatile `DriveControls` fields are written by the UI and read by
+  `GyroWheelClient` through a supplier; the client publishes immutable
+  link-state snapshots back to Compose. Threads and timing are unchanged.
 - Hold buttons and drags write the same volatile fields and `kick()` the
   sender exactly as today.
 - Settings writes go straight to the same prefs keys with the same ranges
   and defaults (`ip`, `manualIp`, `streaming`, `autoHardness`,
   `wheelCenterY`, `wheelSize`, `maxDeg`, `gainIdx`).
+
+## Protocol versioning (v2)
+
+Both sides carry `PROTOCOL_VERSION = 2` (phone in `net/Protocol.kt`,
+bridge as a `main.c` constant) plus human app versions for display.
+Only exact protocol-version matches may connect and play; mismatches
+fail closed (no steering output, ever).
+
+Wire format v2 (packet stays 36 bytes, little-endian):
+
+- Magic `GW1T` -> `GW2T`; the former pad byte (offset 35) becomes
+  `proto_ver` (must equal 2). All other fields unchanged
+  (seq, ts_ms, steer/thr/brk, buttons, rtt, flags with bit0 = flush).
+- Beacon: `GYROWHEEL_BRIDGE <port> VJOY <proto> <bridgeVersion>`
+  (e.g. `GYROWHEEL_BRIDGE 42424 VJOY 2 1.0`); `DISCOVER` replies match.
+- HELLO: `HELLO VJOY <speedKmh> <proto> <bridgeVersion>`; PONG unchanged.
+
+Gates:
+
+- Phone: server protocol is learned from beacon (missing version token
+  means legacy v1) and confirmed by HELLO. A known mismatch shows an
+  INCOMPATIBLE status (red, both versions named) and the sender
+  transmits nothing. With manual IP and no version known yet, streaming
+  is allowed until HELLO confirms; a v1 bridge simply never answers.
+- Bridge: packets failing magic/version checks are dropped (one log line
+  per new source/version, no vJoy output, no PONG). HELLO always
+  advertises the bridge protocol version.
+- Bridge mirror change is confined to `bridge-c/main.c`
+  (constants, packet validation, beacon/HELLO format strings) and built
+  with the existing `build_bridge.ps1`.
 
 ### Error handling
 
@@ -117,8 +168,10 @@ permissions incl. WAKE_LOCK fix), vector `ic_*.xml` drawables,
 6. Interaction checks via adb taps/swipes: GAIN cycles text, STREAM
    toggles (flush path), settings dialog opens/sliders move, wheel drag
    changes the angle readout and springs back on release.
-7. Optional end-to-end: launch existing bridge exe (consoled), confirm
-   phone shows LIVE with RTT; bridge protocol unchanged by construction.
+7. End-to-end version checks: rebuilt v2 bridge + phone shows LIVE and
+   steering works; current v1 bridge exe + v2 phone shows INCOMPATIBLE
+   from the beacon and produces no vJoy output; (optional) v1 phone +
+   v2 bridge drops packets with no play.
 
 ## Risks
 
