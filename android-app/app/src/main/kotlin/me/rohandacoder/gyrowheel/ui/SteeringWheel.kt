@@ -176,12 +176,19 @@ fun SteeringWheel(
                         ),
                     )
                 }) {
-                    withTransform({ translate(cx, cy); rotate(angle); translate(-side / 2f, -side / 2f) }) {
+                    withTransform({ translate(cx, cy); rotate(angle, pivot = Offset.Zero); translate(-side / 2f, -side / 2f) }) {
                         with(texture) { draw(size = Size(side, side)) }
                     }
                 }
+                // Rim edge highlight so the black texture reads against the dark panel
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.18f),
+                    radius = r,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2f),
+                )
             } else {
-                withTransform({ translate(cx, cy); rotate(angle) }) {
+                withTransform({ translate(cx, cy); rotate(angle, pivot = Offset.Zero) }) {
                     drawCircle(
                         color = if (active) Color.White else Color(0xFFE6EDF3),
                         radius = r,
@@ -193,7 +200,7 @@ fun SteeringWheel(
                         style = Stroke(width = 2f),
                     )
                     for (i in 0..2) {
-                        withTransform({ rotate(i * 120f) }) {
+                        withTransform({ rotate(i * 120f, pivot = Offset.Zero) }) {
                             drawLine(
                                 color = Color(0xFF8B98A8),
                                 start = Offset(0f, 0f),

@@ -30,9 +30,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -46,16 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,10 +107,10 @@ class MainActivity : ComponentActivity() {
     private var autoHardnessState by mutableStateOf(true)
     private var centerYState by mutableFloatStateOf(1.02f)
     private var sizeState by mutableFloatStateOf(0.55f)
-    private var ipTextState by mutableStateOf("")
-    private var ipFocusedState by mutableStateOf(false)
-    private var autoTextState by mutableStateOf("AUTO · searching…")
     private var showSettingsState by mutableStateOf(false)
+    private var handbrakeOnState by mutableStateOf(false)
+    private val hbHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val hbClear = Runnable { pressBit(B_HB, false) }
     private var readoutState by mutableStateOf("+0.0°")
     private var readoutColorState by mutableStateOf(AppColors.Accent)
     private var speedState by mutableIntStateOf(0)
@@ -138,7 +131,6 @@ class MainActivity : ComponentActivity() {
         sizeState = p.getFloat("wheelSize", 0.55f)
         maxDegState = p.getFloat("maxDeg", 60f)
         gainIdxState = p.getInt("gainIdx", 1)
-        ipTextState = p.getString("ip", "") ?: ""
 
         client = GyroWheelClient(
             controls = controls,
@@ -204,14 +196,6 @@ class MainActivity : ComponentActivity() {
         } catch (ignored: Exception) { }
     }
 
-    private fun saveIp() {
-        val t = ipTextState.trim()
-        if (t.isNotEmpty()) {
-            client.setManualTarget(t)
-            prefs().edit().putString("ip", t).putBoolean("manualIp", true).apply()
-        }
-    }
-
     private fun resetAll() {
         prefs().edit().clear().apply()
         autoHardnessState = true
@@ -223,9 +207,10 @@ class MainActivity : ComponentActivity() {
         controls.throttle = 0f
         controls.brake = 0f
         controls.btnMask = 0
+        hbHandler.removeCallbacks(hbClear)
+        handbrakeOnState = false
         controls.angleDeg = 0f
         client.requestFlush()
-        ipTextState = ""
         buzz(60)
     }
 
@@ -298,7 +283,6 @@ class MainActivity : ComponentActivity() {
                     lastUi = now
                     speedState = client.speedKmh
                     updateLinkUi()
-                    if (!ipFocusedState) ipTextState = client.targetIp
                 }
                 delay(16)
             }
@@ -323,9 +307,16 @@ class MainActivity : ComponentActivity() {
                 )
                 Box(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 6.dp, vertical = 3.dp)) {
                     HandbrakeButton(
-                        Modifier.fillMaxSize(),
-                        onPress = { pressBit(B_HB, true); haptic() },
-                        onRelease = { pressBit(B_HB, false) },
+                        latchedOn = handbrakeOnState,
+                        modifier = Modifier.fillMaxSize(),
+                        onPress = {
+                            handbrakeOnState = !handbrakeOnState
+                            pressBit(B_HB, true)
+                            hbHandler.removeCallbacks(hbClear)
+                            hbHandler.postDelayed(hbClear, 120)
+                            haptic()
+                        },
+                        onRelease = {},
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 6.dp, vertical = 3.dp)) {
@@ -381,10 +372,6 @@ class MainActivity : ComponentActivity() {
                         onPress = { pressBit(B_F5, true); haptic() }, onRelease = { pressBit(B_F5, false) },
                     )
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        readoutState, color = readoutColorState, fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.End,
-                    )
                 }
 
                 Spacer(Modifier.weight(1f))
@@ -398,11 +385,6 @@ class MainActivity : ComponentActivity() {
                     color = AppColors.TextPrimary, fontSize = 17.sp,
                     fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
                 )
-                Text(
-                    "WHEEL · TILT · TOUCH — drag the wheel bottom-left in TOUCH mode",
-                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
-                    color = AppColors.TextSecondary, fontSize = 11.sp, textAlign = TextAlign.Center,
-                )
                 Spacer(Modifier.weight(1f))
 
                 Row(
@@ -410,13 +392,8 @@ class MainActivity : ComponentActivity() {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     HoldButton(
-                        "◎ CENTER", Modifier.weight(1f).fillMaxHeight(),
-                        style = BtnStyle.Primary, fontSize = 14.sp, contentDesc = "Center steering",
-                        onPress = { haptic(); controls.angleDeg = 0f; controls.kick() }, onRelease = {},
-                    )
-                    HoldButton(
                         "GAIN: ${GAIN_LBL[gainIdxState]}", Modifier.weight(1f).fillMaxHeight(),
-                        fontSize = 14.sp, contentDesc = "Steering mode wheel or tilt",
+                        fontSize = 12.sp, contentDesc = "Steering mode wheel or tilt",
                         onPress = {
                             haptic()
                             gainIdxState = (gainIdxState + 1) % 3
@@ -438,35 +415,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("PC IP", color = AppColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    BasicTextField(
-                        value = ipTextState,
-                        onValueChange = { ipTextState = it },
-                        modifier = Modifier.weight(1f).padding(start = 8.dp)
-                            .clip(RoundedCornerShape(6.dp)).background(AppColors.Btn)
-                            .border(1.dp, AppColors.PanelStroke, RoundedCornerShape(6.dp))
-                            .onFocusChanged { st ->
-                                ipFocusedState = st.isFocused
-                                if (!st.isFocused) saveIp()
-                            }
-                            .semantics { contentDescription = "PC IP" }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        textStyle = TextStyle(color = AppColors.Accent, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
-                        singleLine = true,
-                        cursorBrush = SolidColor(AppColors.Accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { saveIp() }),
-                    )
-                    Text(
-                        autoTextState, Modifier.padding(start = 8.dp),
-                        color = AppColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
             }
 
             // ===== RIGHT: pedals + driveline =====
@@ -526,17 +474,17 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 Row(
-                    Modifier.fillMaxWidth().height(68.dp).padding(start = 9.dp, end = 9.dp, top = 4.dp, bottom = 9.dp),
+                    Modifier.fillMaxWidth().height(88.dp).padding(start = 9.dp, end = 9.dp, top = 4.dp, bottom = 9.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PedalButton(
-                        R.drawable.brake, "BRAKE", Modifier.weight(1f).fillMaxHeight(),
+                        R.drawable.brake, Modifier.weight(1f).fillMaxHeight(),
                         contentDesc = "Brake, hold to brake",
                         onPress = { controls.brake = 1f; haptic(); controls.kick() },
                         onRelease = { controls.brake = 0f; controls.kick() },
                     )
                     PedalButton(
-                        R.drawable.accelerator, "THROTTLE", Modifier.weight(1f).fillMaxHeight(),
+                        R.drawable.accelerator, Modifier.weight(1f).fillMaxHeight(),
                         contentDesc = "Throttle, hold to accelerate",
                         onPress = { controls.throttle = 1f; haptic(); controls.kick() },
                         onRelease = { controls.throttle = 0f; controls.kick() },
@@ -579,11 +527,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateLinkUi() {
-        autoTextState = when {
-            client.manualIp -> "MANUAL"
-            client.targetIp.isEmpty() -> "AUTO · searching…"
-            else -> "AUTO · ${client.targetIp}"
-        }
         if (!streamingState) {
             linkTextState = "[paused]"
             linkColorState = AppColors.Red

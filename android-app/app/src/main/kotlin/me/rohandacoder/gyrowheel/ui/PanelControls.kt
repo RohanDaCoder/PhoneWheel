@@ -105,7 +105,7 @@ fun HoldButton(
                 if (text.isNotEmpty()) Spacer(Modifier.width(6.dp))
             }
             if (text.isNotEmpty()) {
-                Text(text, color = fg, fontSize = fontSize, fontWeight = FontWeight.Bold)
+                Text(text, color = fg, fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -136,7 +136,6 @@ fun ChipButton(
 @Composable
 fun PedalButton(
     textureRes: Int,
-    label: String,
     modifier: Modifier = Modifier,
     contentDesc: String? = null,
     onPress: () -> Unit,
@@ -156,20 +155,13 @@ fun PedalButton(
             contentScale = ContentScale.Crop,
         )
         if (pressed) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.12f)))
-        Text(
-            label,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.02.sp,
-        )
     }
 }
 
-/** Parking-brake switch face: lit texture while held, dim face otherwise. */
+/** Parking-brake switch face: lit texture while [latchedOn], dim face otherwise (toggled per tap by caller). */
 @Composable
 fun HandbrakeButton(
+    latchedOn: Boolean,
     modifier: Modifier = Modifier,
     onPress: () -> Unit,
     onRelease: () -> Unit,
@@ -183,10 +175,10 @@ fun HandbrakeButton(
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painterResource(if (pressed) R.drawable.handbrake_on else R.drawable.handbrake_off),
+            painterResource(if (latchedOn) R.drawable.handbrake_on else R.drawable.handbrake_off),
             null,
             Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit,
+            contentScale = ContentScale.Crop,
         )
     }
 }
