@@ -19,6 +19,9 @@ In scope:
 - Rendering frame-time percentiles via `OnFrameMetricsAvailableListener`.
 - Link metrics from per-PONG RTT samples recorded by the client while
   sampling (bounded ring, small isolated addition to `net/GyroWheelClient`).
+- Network history: timestamped RTT samples, link/server events, and
+  latency-spike detections annotated with the drive context at that
+  moment (angle, pedals, buttons, speed, stream/resume state).
 - CPU/memory snapshots; device/app/protocol context.
 - JSON export: file in the app external-files dir + Share (FileProvider)
   + Copy-to-clipboard. Built with `org.json` (no new dependencies).
@@ -119,6 +122,45 @@ Out of scope:
 }
 ```
 
+### Network history
+
+While recording, the session builds a timeline (ms offsets from session
+start, capped at 500 events):
+
+- **RTT samples**: `(elapsedMs, rttMs)` pairs from the client ring
+  (ring entries become timestamped pairs; cap 600).
+- **Events**: `session_start`, `session_stop`, `server_found`
+  (ip + protocol + version, from discovery), `incompatible_on/off`,
+  `link_up` / `link_lost` (sender linkOk transitions), `stream_on/off`
+  (logged by the activity toggle), and `rtt_spike`.
+- **Spike definition**: a new RTT sample greater than
+  `max(60 ms, 2.5 x running median)` of samples so far.
+- **Spike context** ("what was happening"): drive-control snapshot at
+  detection time — angleDeg, throttle, brake, active button names,
+  streaming/resumed flags, speedKmh, bridgeMode, cumulative
+  packetsSent. Supplied to the session by an activity lambda so the
+  profiler never reaches into UI state directly.
+
+JSON adds a `networkHistory` section:
+
+```json
+"networkHistory": {
+  "spikes": 2,
+  "samples": [ { "tMs": 1234, "rttMs": 4.2 } ],
+  "events": [
+    { "tMs": 0, "type": "session_start", "detail": "" },
+    { "tMs": 1523, "type": "server_found", "detail": "192.168.0.10 proto=2 v1.0" },
+    { "tMs": 20010, "type": "rtt_spike", "detail": "rtt=84.0ms median=3.1ms",
+      "context": { "angleDeg": 20.0, "throttle": 1.0, "brake": 0.0,
+                   "buttons": ["hb"], "streaming": true, "resumed": true,
+                   "speedKmh": 0, "bridgeMode": "VJOY", "packetsSent": 8123 } }
+  ]
+}
+```
+
+The dialog shows spike count/max RTT plus the latest events (type,
+time, detail) above the export buttons.
+
 ### Error handling
 
 - Frame-metrics listener requires API 26+ (minSdk 26 ✔ all frame
@@ -142,3 +184,6 @@ Out of scope:
    (frames > 0, duration > 0, rtt samples >= 0).
 5. Share intent resolves (FileProvider) without crash; Copy puts
    JSON text on the clipboard.
+6. Network history: JSON contains `networkHistory` with session/stream
+   events (spikes may be 0 on the emulator, which receives no PONGs;
+   spike detection itself is verified on the physical phone).
