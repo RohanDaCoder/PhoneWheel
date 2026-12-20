@@ -32,13 +32,15 @@
 #endif
 
 enum { PORT = 42424, BEACON_PORT = 42425, DEV = 1, TIMEOUT_MS = 300, PKT_LEN = 36 };
+#define PROTO_VER 2
+#define BRIDGE_VER "1.0"
 enum { B_IL, B_IR, B_HZ, B_HORN, B_LIGHTS, B_DIP, B_CAM1, B_CAM2, B_CAM3, B_HB, B_F5, B_COUNT };
 static const char *BTN_NAME[B_COUNT] = {"il","ir","hz","horn","lights","dip","cam1","cam2","cam3","hb","f5"};
 static const UCHAR BTN_ID[B_COUNT] = {2, 3, 9, 4, 5, 6, 1, 7, 8, 10, 11};
 
 /* wire (little-endian): "GW1T" u32 seq | i64 ts_ms | f32 steer[-1,1] thr[0,1] brk[0,1] | u32 btn | u16 rtt | u8 flags | u8 pad */
 #pragma pack(push, 1)
-typedef struct { char magic[4]; uint32_t seq; int64_t ts; float steer, thr, brk; uint32_t btn; uint16_t rtt; uint8_t flags, pad; } Bin;
+typedef struct { char magic[4]; uint32_t seq; int64_t ts; float steer, thr, brk; uint32_t btn; uint16_t rtt; uint8_t flags, proto; } Bin;
 #pragma pack(pop)
 _Static_assert(sizeof(Bin) == PKT_LEN, "wire layout");
 
@@ -124,8 +126,16 @@ typedef struct { int ok; long long ts; unsigned long long n; } Ack;
 
 static Ack ingest(const char *s, int n) {
     Ack a = {0, -1, 0};
-    if (n != PKT_LEN || memcmp(s, "GW1T", 4)) return a;
+    if (n != PKT_LEN) return a;
     Bin b; memcpy(&b, s, sizeof b);
+    if (memcmp(b.magic, "GW2T", 4) || b.proto != PROTO_VER) {
+        static char rej_ip[46] = ""; static int rej_proto = -99;
+        if (strcmp(rej_ip, in.ip) || rej_proto != b.proto) {
+            snprintf(rej_ip, sizeof rej_ip, "%s", in.ip); rej_proto = b.proto;
+            logmsg("[udp] rejected incompatible client (proto=%d from %s, need %d)", b.proto, in.ip, PROTO_VER);
+        }
+        return a;
+    }
     EnterCriticalSection(&lock);
     if (b.flags & 1) {                              /* flush: immediate release */
         in.steer = in.thr = in.brk = 0; in.btn = 0; in.rtt = 0; in.seen = 0; in.ts = -1;
@@ -188,7 +198,7 @@ static DWORD WINAPI udp_thread(LPVOID unused) {
         ULONGLONG now = GetTickCount64();
         if (now - hello > 900) {
             hello = now;
-            int l = snprintf(m, sizeof m, "HELLO VJOY %ld\n", speed_kmh);
+            int l = snprintf(m, sizeof m, "HELLO VJOY %ld %d %s\n", speed_kmh, PROTO_VER, BRIDGE_VER);
             sendto(s, m, l, 0, (struct sockaddr *)&from, fl);
         }
         int l = pong(a, m, sizeof m);
@@ -212,7 +222,7 @@ static DWORD WINAPI beacon_thread(LPVOID unused) {
     char buf[128], m[64];
     ULONGLONG last = 0;
     for (;;) {
-        int l = snprintf(m, sizeof m, "GYROWHEEL_BRIDGE %d VJOY", PORT);
+        int l = snprintf(m, sizeof m, "GYROWHEEL_BRIDGE %d VJOY %d %s", PORT, PROTO_VER, BRIDGE_VER);
         ULONGLONG now = GetTickCount64();
         if (now - last >= 1000) { last = now; sendto(s, m, l, 0, (struct sockaddr *)&bc, sizeof bc); }
         struct sockaddr_in from; int fl = sizeof from;
