@@ -56,12 +56,14 @@ import kotlinx.coroutines.delay
 import me.rohandacoder.gyrowheel.net.DriveControls
 import me.rohandacoder.gyrowheel.net.GyroWheelClient
 import me.rohandacoder.gyrowheel.net.Protocol
+import me.rohandacoder.gyrowheel.profiler.ProfilerSession
 import me.rohandacoder.gyrowheel.ui.AppColors
 import me.rohandacoder.gyrowheel.ui.BtnStyle
 import me.rohandacoder.gyrowheel.ui.ChipButton
 import me.rohandacoder.gyrowheel.ui.HandbrakeButton
 import me.rohandacoder.gyrowheel.ui.HoldButton
 import me.rohandacoder.gyrowheel.ui.PedalButton
+import me.rohandacoder.gyrowheel.ui.ProfilerDialog
 import me.rohandacoder.gyrowheel.ui.SettingsDialog
 import me.rohandacoder.gyrowheel.ui.SteeringWheel
 import java.util.Locale
@@ -108,6 +110,8 @@ class MainActivity : ComponentActivity() {
     private var centerYState by mutableFloatStateOf(1.02f)
     private var sizeState by mutableFloatStateOf(0.55f)
     private var showSettingsState by mutableStateOf(false)
+    private var showProfilerState by mutableStateOf(false)
+    private lateinit var profilerSession: ProfilerSession
     private var handbrakeOnState by mutableStateOf(false)
     private val hbHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val hbClear = Runnable { pressBit(B_HB, false) }
@@ -158,6 +162,7 @@ class MainActivity : ComponentActivity() {
             GyroWheelClient.acquireMulticastLock(wm)
         }
         client.start()
+        profilerSession = ProfilerSession(applicationContext, client)
 
         setContent {
             MaterialTheme(
@@ -371,6 +376,11 @@ class MainActivity : ComponentActivity() {
                         "F5", contentDesc = "F5 route advisor, hold",
                         onPress = { pressBit(B_F5, true); haptic() }, onRelease = { pressBit(B_F5, false) },
                     )
+                    Spacer(Modifier.padding(end = 4.dp))
+                    ChipButton(
+                        "PROF", contentDesc = "Open profiler",
+                        onPress = { haptic(); showProfilerState = true }, onRelease = {},
+                    )
                     Spacer(Modifier.weight(1f))
                 }
 
@@ -517,6 +527,15 @@ class MainActivity : ComponentActivity() {
                 },
                 onReset = { resetAll(); showSettingsState = false },
                 onDismiss = { showSettingsState = false },
+            )
+        }
+
+        if (showProfilerState) {
+            ProfilerDialog(
+                session = profilerSession,
+                onStart = { profilerSession.start(window) },
+                onStop = { profilerSession.stop(window) },
+                onDismiss = { showProfilerState = false },
             )
         }
     }

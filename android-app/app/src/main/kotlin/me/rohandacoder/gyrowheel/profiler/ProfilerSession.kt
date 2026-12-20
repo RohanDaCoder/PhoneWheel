@@ -53,7 +53,6 @@ class ProfilerSession(
 
     private val lock = Any()
     private val totals = ArrayList<Float>(4096)   // ms
-    private val measures = ArrayList<Float>(4096)
     private val layouts = ArrayList<Float>(4096)
     private val draws = ArrayList<Float>(4096)
 
@@ -66,7 +65,6 @@ class ProfilerSession(
     private var lastDurationMs: Long = 0
     private var windowRef: Window? = null
 
-    @Volatile private var lastMeasureAvg: Double = 0.0
     @Volatile private var lastLayoutAvg: Double = 0.0
     @Volatile private var lastDrawAvg: Double = 0.0
     @Volatile private var lastRttMin: Double = 0.0
@@ -74,12 +72,11 @@ class ProfilerSession(
 
     private val frameListener = Window.OnFrameMetricsAvailableListener { _, fm, _ ->
         val total = fm.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000f
-        val measure = fm.getMetric(FrameMetrics.MEASURE_DURATION) / 1_000_000f
         val layout = fm.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) / 1_000_000f
         val draw = fm.getMetric(FrameMetrics.DRAW_DURATION) / 1_000_000f
         synchronized(lock) {
             if (totals.size < 300_000) {
-                totals.add(total); measures.add(measure); layouts.add(layout); draws.add(draw)
+                totals.add(total); layouts.add(layout); draws.add(draw)
             }
         }
     }
@@ -93,7 +90,7 @@ class ProfilerSession(
 
     fun start(window: Window) {
         stopInternal()
-        synchronized(lock) { totals.clear(); measures.clear(); layouts.clear(); draws.clear() }
+        synchronized(lock) { totals.clear(); layouts.clear(); draws.clear() }
         client.clearRttSamples()
         client.recordRtt = true
         startPackets = client.packetsSent
@@ -135,10 +132,10 @@ class ProfilerSession(
 
     fun snapshot(): ProfSnapshot {
         val sorted: List<Float>
-        val mAvg: Double; val lAvg: Double; val dAvg: Double
+        val lAvg: Double; val dAvg: Double
         synchronized(lock) {
             sorted = totals.sorted()
-            mAvg = avgOf(measures); lAvg = avgOf(layouts); dAvg = avgOf(draws)
+            lAvg = avgOf(layouts); dAvg = avgOf(draws)
         }
         val durMs = if (isRecording) SystemClock.elapsedRealtime() - startElapsedMs else lastDurationMs
         val rtt = client.snapshotRttSamples().map { it.toDouble() }
@@ -151,7 +148,7 @@ class ProfilerSession(
         }
         val cpuDelta = (Process.getElapsedCpuTime() - startCpuMs).coerceAtLeast(0)
         val cpuPct = if (durMs > 0) cpuDelta * 100.0 / durMs else 0.0
-        lastMeasureAvg = mAvg; lastLayoutAvg = lAvg; lastDrawAvg = dAvg
+        lastLayoutAvg = lAvg; lastDrawAvg = dAvg
         lastRttMin = rtt.minOrNull() ?: 0.0
         lastRttSamples = rtt.size
         return ProfSnapshot(
@@ -214,8 +211,7 @@ class ProfilerSession(
             .put("frameMs", JSONObject()
                 .put("p50", snap.p50).put("p95", snap.p95).put("p99", snap.p99))
             .put("avgMs", JSONObject()
-                .put("measure", lastMeasureAvg)
-                .put("layout", lastLayoutAvg)
+                .put("measureLayout", lastLayoutAvg)
                 .put("draw", lastDrawAvg))
             .put("jank16", snap.jank16)
             .put("jank33", snap.jank33)
