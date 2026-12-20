@@ -107,7 +107,7 @@ Out of scope:
   "rendering": {
     "frames": 3600, "fps": 59.8,
     "frameMs": { "p50": 8.1, "p95": 12.4, "p99": 18.9 },
-    "avgMs": { "measure": 1.2, "layout": 0.8, "draw": 3.1 },
+    "avgMs": { "measureLayout": 2.0, "draw": 3.1 },
     "jank16": 12, "jank33": 1
   },
   "cpuMemory": {
