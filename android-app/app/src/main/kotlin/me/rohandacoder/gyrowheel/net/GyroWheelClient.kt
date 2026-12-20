@@ -47,6 +47,16 @@ class GyroWheelClient(
     @Volatile var bridgeMode: String = "-"
     @Volatile var speedKmh: Int = 0
     @Volatile var rttEmaMs: Float = 0f
+    @Volatile var recordRtt: Boolean = false
+    @Volatile var pongCount: Long = 0
+    private val rttLock = Any()
+    private val rttRing = ArrayDeque<Float>(600)
+
+    fun snapshotRttSamples(): List<Float> = synchronized(rttLock) { rttRing.toList() }
+
+    fun clearRttSamples() {
+        synchronized(rttLock) { rttRing.clear() }
+    }
     @Volatile var serverProto: Int? = null
     @Volatile var serverVersion: String? = null
     @Volatile var lastBridgeMsgMs: Long = 0
@@ -165,10 +175,17 @@ class GyroWheelClient(
             lastBridgeMsgMs = SystemClock.elapsedRealtime()
         } else if (line.startsWith("PONG")) {
             lastBridgeMsgMs = SystemClock.elapsedRealtime()
+            pongCount++
             val ts = Protocol.parsePongTs(line) ?: return
             val sample = (SystemClock.elapsedRealtime() - ts).toFloat()
             if (sample >= 0 && sample < 5000f) {
                 rttEmaMs = if (rttEmaMs == 0f) sample else rttEmaMs * 0.8f + sample * 0.2f
+                if (recordRtt) {
+                    synchronized(rttLock) {
+                        if (rttRing.size >= 600) rttRing.removeFirst()
+                        rttRing.addLast(sample)
+                    }
+                }
             }
         }
     }
