@@ -73,12 +73,12 @@ class GyroWheelClient(
         startSender()
     }
 
-    fun setResumed(v: Boolean) {
+    fun updateResumed(v: Boolean) {
         resumed = v
         if (!v) flushPending = 3 else controls.kick()
     }
 
-    fun setStreaming(v: Boolean) {
+    fun updateStreaming(v: Boolean) {
         streaming = v
         if (!v) flushPending = 3 else controls.kick()
     }
