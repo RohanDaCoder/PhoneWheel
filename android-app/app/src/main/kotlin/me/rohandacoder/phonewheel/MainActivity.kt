@@ -15,6 +15,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Log
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.View
 import android.view.Window
 import android.view.WindowInsets
@@ -112,6 +113,8 @@ class MainActivity : ComponentActivity() {
     private var angleState by mutableFloatStateOf(0f)
     private var touchActiveState by mutableStateOf(false)
     private var streamingState by mutableStateOf(true)
+    private var ilHeldState by mutableStateOf(false)
+    private var irHeldState by mutableStateOf(false)
     private var gainIdxState by mutableIntStateOf(1)
     private var maxDegState by mutableFloatStateOf(60f)
     private var autoHardnessState by mutableStateOf(true)
@@ -588,6 +591,7 @@ class MainActivity : ComponentActivity() {
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_left, contentDesc = "Left indicator, hold",
+                        externalPressed = ilHeldState,
                         onPress = { pressBit(B_IL, true); haptic() }, onRelease = { pressBit(B_IL, false) },
                     )
                     HoldButton(
@@ -598,6 +602,7 @@ class MainActivity : ComponentActivity() {
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_right, contentDesc = "Right indicator, hold",
+                        externalPressed = irHeldState,
                         onPress = { pressBit(B_IR, true); haptic() }, onRelease = { pressBit(B_IR, false) },
                     )
                 }
@@ -676,8 +681,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pressBit(bit: Int, down: Boolean) {
+        when (bit) {
+            B_IL -> ilHeldState = down
+            B_IR -> irHeldState = down
+        }
         controls.btnMask = if (down) controls.btnMask or bit else controls.btnMask and bit.inv()
         controls.kick()
+    }
+
+    /** Volume rocker = indicators (VOL+ left, VOL- right), momentary like the on-screen buttons.
+     *  Keys are consumed so system volume never changes while driving. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val bit = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> B_IL
+            KeyEvent.KEYCODE_VOLUME_DOWN -> B_IR
+            else -> return super.dispatchKeyEvent(event)
+        }
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) { pressBit(bit, true); haptic() }
+            KeyEvent.ACTION_UP -> pressBit(bit, false)
+        }
+        return true
     }
 
     private fun updateLinkUi() {

@@ -78,17 +78,19 @@ fun HoldButton(
     fontSize: TextUnit = 14.sp,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     contentDesc: String? = null,
+    externalPressed: Boolean = false,
     onPress: () -> Unit,
     onRelease: () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
+    val effectivePressed = pressed || externalPressed
     val bg = when (style) {
-        BtnStyle.Normal -> if (pressed) AppColors.BtnPressed else AppColors.Btn
-        BtnStyle.Primary -> if (pressed) AppColors.PrimaryBtnPressed else AppColors.PrimaryBtn
-        BtnStyle.Danger -> if (pressed) AppColors.Red else AppColors.RedDark
+        BtnStyle.Normal -> if (effectivePressed) AppColors.BtnPressed else AppColors.Btn
+        BtnStyle.Primary -> if (effectivePressed) AppColors.PrimaryBtnPressed else AppColors.PrimaryBtn
+        BtnStyle.Danger -> if (effectivePressed) AppColors.Red else AppColors.RedDark
     }
     val fg = if (style == BtnStyle.Normal) AppColors.TextPrimary else Color.White
-    val borderColor = if (pressed && style == BtnStyle.Normal) AppColors.Accent else AppColors.PanelStroke
+    val borderColor = if (effectivePressed && style == BtnStyle.Normal) AppColors.Accent else AppColors.PanelStroke
     Box(
         modifier
             .clip(RoundedCornerShape(10.dp))
