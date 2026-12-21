@@ -101,7 +101,7 @@ fun HoldButton(
     }
     val fg = if (style == BtnStyle.Normal) AppColors.TextPrimary else Color.White
     val borderColor = if (showBlink) AppColors.Amber
-        else if (effectivePressed && style == BtnStyle.Normal) AppColors.Accent else AppColors.PanelStroke
+        else if (effectivePressed && style == BtnStyle.Normal && !blinking) AppColors.Accent else AppColors.PanelStroke
     Box(
         modifier
             .clip(RoundedCornerShape(10.dp))
