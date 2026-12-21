@@ -34,6 +34,7 @@ if (-not $NoInstaller) {
     $res = @(Join-Path $bridge 'vjoy.res')
 }
 
-& $gcc -O2 -std=c11 -Wall -Wextra -o $Out (Join-Path $bridge 'main.c') @res -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
+$sources = Get-ChildItem (Join-Path $bridge '*.c') | Sort-Object Name | ForEach-Object { $_.FullName }
+& $gcc -O2 -std=c11 -Wall -Wextra -o $Out @sources @res -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "BUILT: $Out ($((Get-Item $Out).Length) bytes)"
