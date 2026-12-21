@@ -1,108 +1,152 @@
+<div align="center">
+
 # PhoneWheel
 
-Phone touch steering wheel for PC games (tested with Euro Truck Simulator 2): the Android app streams steer/throttle/brake/buttons over LAN UDP to a small C bridge, which drives a vJoy virtual joystick (Device 1: X/Z/Rz axes + buttons) that any DirectInput game can use — assign the axes in each game's controls menu. ETS2-specific bits (telemetry speed readout) degrade gracefully elsewhere.
-Android app `me.rohandacoder.gyrowheel` → C bridge (`bridge-c/main.c`, native exe) → vJoy (DirectInput).
+Phone touch steering wheel for PC games — tested with Euro Truck Simulator 2
 
-```
-phone ──UDP/TCP (LAN auto-discovery or adb reverse)──> bridge ──LoadLibrary FFI──> vJoy (analog, focus-independent)
-                                                                └─SendInput──> keyboard (fallback, needs ETS2 focused)
-                        console live line in the bridge window (no HTTP server)
+[![Android](https://img.shields.io/badge/Android-26%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.12.00-4285F4?style=for-the-badge)](https://developer.android.com/jetpack/compose)
+[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+
+</div>
+
+## What is this?
+
+PhoneWheel turns your Android phone into a steering wheel for PC games. The phone app streams steering, pedals, and buttons over your LAN (UDP) to a small Windows bridge, which drives a [vJoy](https://github.com/BrunnerInnovation/vJoy) virtual joystick (Device 1: X/Z/Rz axes + buttons) that any DirectInput game can use. Assign the axes once in each game's controls menu. ETS2-specific extras (telemetry speed readout) degrade gracefully in other games.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Phone["Android phone (Compose app)"]
+        UI["Touch wheel, texture pedals,<br/>buttons, profiler"]
+        NET["net/ — GW2T protocol v2<br/>discovery, sender, reader"]
+        UI --> NET
+    end
+    subgraph PC["Windows PC bridge (C)"]
+        B["UDP ingest + version gate<br/>failsafe, live console"]
+        V["vJoy Device 1<br/>X / Z / Rz + 11 buttons"]
+        B --> V
+    end
+    NET -- "LAN UDP 42424<br/>beacon 42425" --> B
+    B -- "HELLO / PONG" --> NET
+    V --> G["Any DirectInput game<br/>(ETS2 tested)"]
 ```
 
-## Run
+Phone and bridge speak **protocol v2** and exchange versions in the beacon (`GYROWHEEL_BRIDGE 42424 VJOY 2 1.0`), in HELLO replies, and in every packet. Only matching versions can play: mismatches show `INCOMPATIBLE` on the phone and are dropped by the bridge with no vJoy output.
+
+## Quick Start
 
 ```powershell
-.\run.ps1        # installs/opens phone app, sets adb reverse, starts C bridge
-```
+# 1. Build both artifacts (from the repo root)
+.\build_apk.ps1        # signed release APK -> ETS2GyroWheel.apk
+.\build_bridge.ps1     # bridge exe (embeds the official signed vJoy installer)
 
-Manual:
+# 2. Start the bridge (first run on a PC without vJoy installs the driver:
+#    accept the one UAC prompt; a reboot may be required)
+.\bridge-c\gyrowheel-bridge-c.exe --console
 
-```powershell
+# 3. Install and open the app on your phone (same LAN as the PC)
 adb install -r ETS2GyroWheel.apk
-adb reverse tcp:42424 tcp:42424          # USB/wireless-adb tunnel (optional if LAN discovery finds the PC)
-adb shell am start -n me.rohandacoder.gyrowheel/.MainActivity
-bridge-c\gyrowheel-bridge-c.exe          # C bridge (build: see Build section)
+# open "Gyro Wheel", then press STREAM — the phone auto-discovers the bridge
 ```
 
-Bridge console shows a live single-line status (steer bar, throttle/brake bars, active buttons, RTT, packet count).
+Or use the one-click launcher (installs the APK, sets up adb, starts the bridge):
+
+```powershell
+.\run.ps1
+```
 
 ## Phone controls
 
 | Area | Controls |
 |---|---|
-| Bottom-left wheel | Steering display; in **TOUCH** mode drag it around its center (springs back on release) |
-| Center | Link status chip (`● LIVE <mode> <RTT>ms`), small F5 chip, big angle readout, CENTER / MODE / STREAM, PC IP + AUTO/MANUAL discovery label |
-| Top-left | HANDBRAKE (red, press to toggle parking brake in game), LIGHT (momentary press) |
-| Top-right | CAM 1/2/3 stack, DIP (flash) + HORN row |
+| Bottom-left wheel | Drag to steer (springs back on release). Textured rim rotates around its center anchor. |
+| Top-left | HANDBRAKE switch texture (tap toggles parking brake in game; face stays lit until next tap), LIGHT |
+| Center top | Link status chip, ⚙ settings, F5, PROF (profiler) |
+| Center | Big angle + speed readouts, GAIN (LOOSE/NORMAL/HEAVY steering sensitivity), STREAM toggle |
+| Top-right | CAM 1/2/3, DIP + HORN |
 | Middle-right | Indicators ◀ ⚠ ▶ (hazard = both) |
-| Bottom-right | **BRAKE** (left, hold) · **THROTTLE** (right, hold) |
+| Bottom-right | BRAKE / THROTTLE texture pedals (hold) |
 
-**Steering modes** (MODE button cycles, persisted): `WHEEL` gyro yaw · `TILT` gyro roll (invertible in Settings) · `TOUCH` drag the wheel.
-**Settings (⚙):** 15-second gyro calibration (learns bias, drift guard re-zeroes while still), drift-guard toggle, tilt-invert toggle, stillness threshold, reset.
+**Settings (⚙):** speed-sensitive hardness toggle, full-lock angle (30–90°), wheel center-Y and wheel-size sliders, reset to defaults.
 
-**Link status tiers:** `[paused]` · `● LIVE <mode> <rms>` (bridge heartbeat fresh) · `◌ TCP · NO HB` / `◌ SENT · NO REPLY` (amber) · `○ NO LINK`.
-Heartbeat + RTT: bridge echoes `PONG <ts>`; phone measures RTT on its own clock (EMA) and reports it back in each packet.
+**Link status:** `[paused]` · `● LIVE <mode> <RTT>ms` · `INCOMPATIBLE v<n>≠v2` · `◌ SENT · NO REPLY` · `○ NO LINK`. The bridge answers with `HELLO` (mode + speed + versions) and `PONG <ts>` heartbeats; the phone measures RTT on its own clock (EMA) and reports it back in each packet. Turning STREAM off (or backgrounding the app) sends flush packets so the bridge zeroes output immediately and drops stale packets.
 
-**Stream off = flush:** turning STREAM off sends a `flush` control packet and closes sockets; bridge zeroes output immediately and drops any stale/queued packets (timestamp guard).
+## Game setup
 
-## LAN auto-discovery
+1. **vJoy Device 1** — on first run the bridge installs the official signed vJoy 2.2.2 driver and configures Device 1 (axes X/Z/Rz, 16 buttons) for you. To set up manually instead, install [vJoy 2.2.2](https://github.com/BrunnerInnovation/vJoy/releases/download/v2.2.2.0/vJoySetup_v2.2.2.0_Win10_Win11.exe) and enable Device 1 in vJoyConf with at least 11 buttons (16 recommended), then restart the bridge.
+2. **In your game's controls menu**, assign: Steering = vJoy **X**, Throttle = **Z**, Brake = **Rz**. Buttons (vJoy IDs): cam1=1, indicators L/R=2/3, horn=4, lights=5, dip=6, cam2=7, cam3=8, hazard=9, handbrake=10, F5=11.
+3. **ETS2 specifics** (tested profile): engine start is **End**; parking brake is **Space** (toggle — watch the dash lamp). After changing vJoyConf button counts, restart the bridge and the game.
 
-Bridge broadcasts `GYROWHEEL_BRIDGE` beacons on UDP/42425 every second (and answers `DISCOVER`).
-Phone listens, auto-fills the PC IP from the beacon source, and streams over UDP — no manual IP, no `adb reverse` needed.
-Typing an IP manually switches to **MANUAL** (discovery won't override). Bridge logs the detected phone IP in its console.
-
-## ETS2 setup
-
-**vJoy mode (recommended, analog + focus-independent):**
-1. Install vJoy 2.2.2: https://github.com/BrunnerInnovation/vJoy/releases/download/v2.2.2.0/vJoySetup_v2.2.2.0_Win10_Win11.exe (admin; reboot if prompted)
-2. Enable Device 1 in vJoyConf (axes X/Y/Z/Rx…), then restart the bridge — it auto-detects vJoy
-3. In ETS2 **Options → Controls**, assign once: Steering = vJoy **X**, Throttle = **Z**, Brake = **Rz**; optional buttons per the `BTN_VJOY` table in `bridge-c/main.c` (cam1=1, il=2, ir=3, horn=4, lights=5, dip=6, cam2=7, cam3=8, hz=9, hb=10, f5=11). Device 1 must be configured with ≥10 buttons (vJoyConf slider, e.g. 16+) or hz/hb silently do nothing; restart bridge + ETS2 after changing it. CAMs are pure vJoy buttons (no keyboard 1/2/3 emission in vJoy mode).
-4. Engine start in this profile is **End**; parking brake is **Space** (toggle — watch the dash lamp).
-
-**Keyboard mode (fallback, needs ETS2 focused):** bridge holds A/D steer, W/S pedals (PWM), Space handbrake + configured keys via SendInput (ETS2/SDL ignores posted messages, so no PostMessage backend).
-
-Profile backup made before any config experiments: `Documents\Euro Truck Simulator 2\profile-backup-gyrowheel-20261215` (restore by copying back over the profile folder with the game closed).
+> Games that accept only XInput (Xbox controller API) cannot see vJoy devices; DirectInput support is required.
 
 ## Bridge
 
-- Listeners: TCP `127.0.0.1:42424` (`adb reverse`) + UDP `0.0.0.0:42424` (LAN), beacon UDP/42425. No HTTP server.
-- Backends: `vjoy` (`LoadLibrary` + `GetProcAddress` on `vJoyInterface.dll`, `SetAxis(Value, DeviceID, Axis)` per vJoy 2.2.2 header) with automatic `keyboard` (SendInput) fallback; `--mode dry` drives nothing and only updates the console line
-- Failsafe: no packet for 2s → steering centers, pedals/buttons release. Enter in console = re-center.
-- Config: constants at the top of `bridge-c/main.c` (ports, steer sensitivity/deadzone/range, vJoy axes/buttons, keyboard scancodes, PWM period) — rebuild after editing
+- Listeners: UDP `0.0.0.0:42424` (GW2T packets, 36 bytes, little-endian) + beacon UDP/42425. No HTTP server.
+- Output: direct driver ioctl (`LOAD_POSITIONS` of a `JOYSTICK_POSITION_V3`) — no `vJoyInterface.dll` needed at runtime.
+- Failsafe: no packet for 300 ms → steering centers, pedals/buttons release. If another feeder owns vJoy Device 1, the bridge exits with a "busy" message.
+- Console: `--console` shows a live single-line status (steer/throttle/brake bars, active buttons, speed, RTT, packet count) that adapts to narrow terminals without wrapping.
+- Extras: `--extract-vjoy-setup <path>` writes out the embedded vJoy installer.
+
+## Profiler
+
+Tap **PROF** in the header to open the profiler: press **START**, drive as usual (you can close the dialog — sampling continues), reopen to **STOP**, then export. It captures frame-time percentiles/FPS/jank, packet/PONG counts with RTT min/avg/max/jitter, and CPU/memory deltas, and writes a versioned JSON report (`profiler-<timestamp>.json`) that you can save to a file, share, or copy to the clipboard.
 
 ## Build
 
-**Android client (Gradle):** requires JDK 17+ and Android SDK 36. The SDK is found through `ANDROID_SDK_ROOT` (`E:\AndroidSDK` on this machine) or untracked `android-app/local.properties`. Release signing reads `android-app/keystore.properties` (copy `android-app/keystore.properties.example` and fill in local values; it is gitignored).
+**Android client (Kotlin + Jetpack Compose):** requires JDK 17+ and Android SDK 36. The SDK is located via `ANDROID_SDK_ROOT` or untracked `android-app/local.properties`. Release signing reads `android-app/keystore.properties` (copy `android-app/keystore.properties.example` and fill in local values; gitignored). Signing key lives in `signing/debug.keystore` (gitignored — back it up; losing it requires uninstalling before reinstalling).
 
 ```powershell
-cd android-app
-.\gradlew.bat :app:assembleRelease   # -> app\build\outputs\apk\release\app-release.apk
-cd ..
-.\build_apk.ps1                      # Gradle release build + copy to ETS2GyroWheel.apk + apksigner verify
+.\build_apk.ps1   # Gradle release build + copy to ETS2GyroWheel.apk + signature check
 ```
 
-Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1, compileSdk 36, minSdk 26, targetSdk 34. Signing key lives in `signing/debug.keystore` (gitignored - back it up; losing it requires uninstall before reinstall).
+Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1 (built-in Kotlin 2.2.10 + Compose compiler), compileSdk 36, minSdk 26, targetSdk 34.
 
-**C bridge (`bridge-c/main.c`):** the only bridge - UDP ingest, LAN beacon, vJoy driver ioctl (no DLL, no HTTP server). The build embeds the official signed vJoy 2.2.2.0 installer (MIT, see `bridge-c/vJoy-LICENSE.txt`): on a PC without the vJoy driver (or without Device 1 configured), first run installs it (one UAC prompt, possible reboot) and configures Device 1 (axes X/Z/Rz, 16 buttons), then starts normally. If vJoy device 1 is already owned by another feeder, it exits with a "busy" message. ETS2's one-time Controls assignment (see ETS2 setup) is still manual. **Protocol v2 (GW2T):** phone and bridge must both be protocol 2 — mismatches show INCOMPATIBLE on the phone and are dropped by the bridge (no vJoy output).
+**C bridge:** `build_bridge.ps1` downloads the pinned vJoy setup (SHA-256 verified), embeds it, and compiles with MinGW gcc. Manual build without the embedded installer:
 
 ```powershell
-.\build_bridge.ps1                   # download+verify pinned vJoy setup, embed, gcc -> bridge-c\gyrowheel-bridge-c.exe
-.\bridge-c\gyrowheel-bridge-c.exe [--console] [--extract-vjoy-setup <path>]
+& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/gyrowheel-bridge-c.exe bridge-c/main.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
 ```
 
-## Layout
+## Project Structure
 
 ```
-android-app/   Gradle root (settings.gradle.kts, build.gradle.kts, gradlew, gradle/wrapper, keystore.properties.example)
-               app/src/main/ (AndroidManifest.xml, res/: drawables incl. nodpi textures, values)
-               app/src/main/kotlin/me/rohandacoder/gyrowheel/ (MainActivity + Compose UI in ui/, isolated net/ protocol+client)
-bridge-c/      main.c (single-file C bridge: UDP ingest, LAN beacon, direct vJoy-driver ioctl, first-run installer bootstrap, console live line)
-               vjoy.rc + vjoy-descriptor.h + vJoy-LICENSE.txt (embedded setup, Device 1 config, MIT notice)
-signing/       debug.keystore (gitignored)
-run.ps1        one-click: install/launch app + adb reverse + bridge (exe preferred)
-build_apk.ps1  Gradle release APK build + root copy + signature check
-build_bridge.ps1 bridge build (pinned vJoy setup embed + gcc)
+android-app/
+  app/
+    src/main/kotlin/me/rohandacoder/gyrowheel/
+      MainActivity.kt
+      net/            Protocol.kt, GyroWheelClient.kt (isolated transport)
+      profiler/       ProfilerSession.kt (metrics + JSON report)
+      ui/             PanelControls, SteeringWheel, SettingsDialog, ProfilerDialog
+    src/main/res/     drawable-nodpi/ (wheel + pedal + handbrake textures), drawable/, values/
+    build.gradle.kts
+  build.gradle.kts
+  settings.gradle.kts
+  gradle/wrapper/
+bridge-c/
+  main.c            single-file bridge (UDP ingest, beacon, vJoy ioctl, bootstrap)
+  vjoy.rc           embedded installer resource
+  vjoy-descriptor.h Device 1 HID descriptor
+  vJoy-LICENSE.txt  vJoy MIT notice
+docs/superpowers/   specs/ + plans/
+signing/            debug.keystore (gitignored, local only)
+build_apk.ps1       Android release build
+build_bridge.ps1    Bridge build (pinned vJoy setup embed + gcc)
+run.ps1             One-click: install/launch app + start bridge
+ETS2GyroWheel.apk   Prebuilt signed release APK
+README.md
 ```
 
-Game (this machine): `D:\ETS2\Bus Sim Network Base Game\game\bin\win_x64\eurotrucks2.exe`
-Note: `adb reverse` is TCP-only — hence TCP default on loopback; UDP is the LAN path.
+## Documentation
+
+| Resource | Description |
+|---|---|
+| [Compose rewrite spec](docs/superpowers/specs/2026-12-20-android-kotlin-compose-design.md) | Kotlin/Compose migration design (incl. protocol v2) |
+| [Profiler spec](docs/superpowers/specs/2026-12-20-android-profiler-design.md) | On-device profiler + JSON report design |
+| [vJoy (BrunnerInnovation)](https://github.com/BrunnerInnovation/vJoy) | Virtual joystick driver + installer upstream |
+
+## License
+
+No root license file yet. The bundled vJoy components are MIT-licensed (Copyright (c) 2017 Shaul Eizikovich) — see `bridge-c/vJoy-LICENSE.txt`; the embedded installer is redistributed unchanged per that license.
