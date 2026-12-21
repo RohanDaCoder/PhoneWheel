@@ -89,6 +89,16 @@ fun ProfilerDialog(
                 MetricRow("Packets sent", "${snap.packets}")
                 MetricRow("PONGs received", "${snap.pongs}")
                 MetricRow("RTT avg / max / jitter ms", "${fmt(snap.rttAvg)} / ${fmt(snap.rttMax)} / ${fmt(snap.rttJitter)}")
+                MetricRow("RTT spikes", "${snap.spikes}")
+                Spacer(Modifier.height(8.dp))
+                Text("NETWORK HISTORY", color = AppColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (snap.events.isEmpty()) {
+                    Text("No events yet", color = AppColors.TextSecondary, fontSize = 12.sp)
+                } else {
+                    snap.events.forEach { e ->
+                        Text("${e.tMs / 1000.0}s ${e.type} ${e.detail}".trim(), color = AppColors.TextSecondary, fontSize = 11.sp)
+                    }
+                }
                 MetricRow("CPU %", fmt(snap.cpuPct))
                 MetricRow("Heap / PSS KB", "${snap.heapKb} / ${snap.pssKb}")
                 if (status.isNotEmpty()) {

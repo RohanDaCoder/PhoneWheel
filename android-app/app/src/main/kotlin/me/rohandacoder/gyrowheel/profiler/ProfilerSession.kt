@@ -39,14 +39,41 @@ data class ProfSnapshot(
     val cpuPct: Double,
     val heapKb: Long,
     val pssKb: Long,
+    val spikes: Int,
+    val events: List<HistoryEvent>,
+)
+
+/** Drive context captured alongside history events ("what was happening"). */
+data class ControlContext(
+    val angleDeg: Float,
+    val throttle: Float,
+    val brake: Float,
+    val buttons: List<String>,
+    val streaming: Boolean,
+    val resumed: Boolean,
+    val speedKmh: Int,
+    val bridgeMode: String,
+    val packetsSent: Long,
+)
+
+data class HistoryEvent(
+    val tMs: Long,
+    val type: String,
+    val detail: String,
+    val context: ControlContext?,
 )
 
 /** Explicit Start/Stop sampling session. All accumulation happens only while recording. */
 class ProfilerSession(
     context: Context,
     private val client: GyroWheelClient,
+    private val controlsProvider: () -> ControlContext,
 ) {
     private val appCtx: Context = context.applicationContext
+
+    init {
+        client.onEvent = { type, detail -> logEvent(type, detail) }
+    }
 
     @Volatile var isRecording: Boolean = false
         private set
@@ -55,6 +82,9 @@ class ProfilerSession(
     private val totals = ArrayList<Float>(4096)   // ms
     private val layouts = ArrayList<Float>(4096)
     private val draws = ArrayList<Float>(4096)
+    private val events = ArrayList<HistoryEvent>()
+    private var lastSampleCount: Int = 0
+    @Volatile private var lastPairs: List<Pair<Long, Float>> = emptyList()
 
     private var startElapsedMs: Long = 0
     private var startCpuMs: Long = 0
@@ -90,7 +120,8 @@ class ProfilerSession(
 
     fun start(window: Window) {
         stopInternal()
-        synchronized(lock) { totals.clear(); layouts.clear(); draws.clear() }
+        synchronized(lock) { totals.clear(); layouts.clear(); draws.clear(); events.clear() }
+        lastSampleCount = 0
         client.clearRttSamples()
         client.recordRtt = true
         startPackets = client.packetsSent
@@ -102,6 +133,16 @@ class ProfilerSession(
         windowRef = window
         window.addOnFrameMetricsAvailableListener(frameListener, Handler(Looper.getMainLooper()))
         isRecording = true
+        logEvent("session_start", "")
+    }
+
+    fun logEvent(type: String, detail: String) {
+        if (!isRecording) return
+        val ctx = try { controlsProvider() } catch (e: Exception) { null }
+        synchronized(lock) {
+            if (events.size >= 500) events.removeAt(0)
+            events.add(HistoryEvent(SystemClock.elapsedRealtime() - startElapsedMs, type, detail, ctx))
+        }
     }
 
     private fun stopInternal() {
@@ -112,6 +153,7 @@ class ProfilerSession(
         windowRef = null
         client.recordRtt = false
         if (isRecording) {
+            logEvent("session_stop", "")
             lastDurationMs = SystemClock.elapsedRealtime() - startElapsedMs
             isRecording = false
         }
@@ -138,7 +180,19 @@ class ProfilerSession(
             lAvg = avgOf(layouts); dAvg = avgOf(draws)
         }
         val durMs = if (isRecording) SystemClock.elapsedRealtime() - startElapsedMs else lastDurationMs
-        val rtt = client.snapshotRttSamples().map { it.toDouble() }
+        val pairs = client.snapshotRttSamples()
+        lastPairs = pairs
+        val rtt = pairs.map { it.second.toDouble() }
+        if (isRecording && pairs.size > lastSampleCount) {
+            val sortedRtt = rtt.sorted()
+            val median = if (sortedRtt.isEmpty()) 0.0 else sortedRtt[(sortedRtt.size - 1) / 2]
+            val thresh = maxOf(60.0, 2.5 * median)
+            for (i in lastSampleCount until pairs.size) {
+                val v = pairs[i].second.toDouble()
+                if (v > thresh) logEvent("rtt_spike", "rtt=${v}ms median=${median}ms")
+            }
+            lastSampleCount = pairs.size
+        }
         val rttAvg = if (rtt.isEmpty()) 0.0 else rtt.average()
         var jitter = 0.0
         if (rtt.size > 1) {
@@ -151,6 +205,12 @@ class ProfilerSession(
         lastLayoutAvg = lAvg; lastDrawAvg = dAvg
         lastRttMin = rtt.minOrNull() ?: 0.0
         lastRttSamples = rtt.size
+        val eventsCopy: List<HistoryEvent>
+        val spikeCount: Int
+        synchronized(lock) {
+            spikeCount = events.count { it.type == "rtt_spike" }
+            eventsCopy = events.takeLast(30).reversed()
+        }
         return ProfSnapshot(
             recording = isRecording,
             durationMs = durMs,
@@ -169,6 +229,8 @@ class ProfilerSession(
             cpuPct = cpuPct,
             heapKb = heapUsedKb(),
             pssKb = pssKb(),
+            spikes = spikeCount,
+            events = eventsCopy,
         )
     }
 
@@ -222,6 +284,33 @@ class ProfilerSession(
             .put("pssKbStart", pssStartKb)
             .put("pssKbEnd", snap.pssKb)
             .put("availRamKb", availKb)
+        val evCopy: List<HistoryEvent> = synchronized(lock) { events.toList() }
+        val samplesArr = org.json.JSONArray()
+        for ((t, v) in lastPairs) {
+            samplesArr.put(JSONObject().put("tMs", t - startElapsedMs).put("rttMs", v.toDouble()))
+        }
+        val eventsArr = org.json.JSONArray()
+        for (e in evCopy) {
+            val eo = JSONObject().put("tMs", e.tMs).put("type", e.type).put("detail", e.detail)
+            val c = e.context
+            if (c != null) {
+                eo.put("context", JSONObject()
+                    .put("angleDeg", c.angleDeg.toDouble())
+                    .put("throttle", c.throttle.toDouble())
+                    .put("brake", c.brake.toDouble())
+                    .put("buttons", org.json.JSONArray(c.buttons))
+                    .put("streaming", c.streaming)
+                    .put("resumed", c.resumed)
+                    .put("speedKmh", c.speedKmh)
+                    .put("bridgeMode", c.bridgeMode)
+                    .put("packetsSent", c.packetsSent))
+            }
+            eventsArr.put(eo)
+        }
+        val networkHistory = JSONObject()
+            .put("spikes", evCopy.count { it.type == "rtt_spike" })
+            .put("samples", samplesArr)
+            .put("events", eventsArr)
         return JSONObject()
             .put("reportVersion", 1)
             .put("generatedAt", Instant.now().toString())
@@ -230,6 +319,7 @@ class ProfilerSession(
             .put("link", link)
             .put("rendering", rendering)
             .put("cpuMemory", cpuMemory)
+            .put("networkHistory", networkHistory)
     }
 
     fun exportJsonFile(dir: File): File {

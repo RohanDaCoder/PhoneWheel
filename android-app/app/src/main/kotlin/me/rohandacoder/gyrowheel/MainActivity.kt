@@ -56,6 +56,7 @@ import kotlinx.coroutines.delay
 import me.rohandacoder.gyrowheel.net.DriveControls
 import me.rohandacoder.gyrowheel.net.GyroWheelClient
 import me.rohandacoder.gyrowheel.net.Protocol
+import me.rohandacoder.gyrowheel.profiler.ControlContext
 import me.rohandacoder.gyrowheel.profiler.ProfilerSession
 import me.rohandacoder.gyrowheel.ui.AppColors
 import me.rohandacoder.gyrowheel.ui.BtnStyle
@@ -162,7 +163,19 @@ class MainActivity : ComponentActivity() {
             GyroWheelClient.acquireMulticastLock(wm)
         }
         client.start()
-        profilerSession = ProfilerSession(applicationContext, client)
+        profilerSession = ProfilerSession(applicationContext, client) {
+            ControlContext(
+                angleDeg = controls.angleDeg,
+                throttle = controls.throttle,
+                brake = controls.brake,
+                buttons = activeButtonNames(),
+                streaming = streamingState,
+                resumed = resumedState,
+                speedKmh = client.speedKmh,
+                bridgeMode = client.bridgeMode,
+                packetsSent = client.packetsSent,
+            )
+        }
 
         setContent {
             MaterialTheme(
@@ -420,6 +433,7 @@ class MainActivity : ComponentActivity() {
                             streamingState = !streamingState
                             prefs().edit().putBoolean("streaming", streamingState).apply()
                             client.updateStreaming(streamingState)
+                            profilerSession.logEvent(if (streamingState) "stream_on" else "stream_off", "")
                         },
                         onRelease = {},
                     )
@@ -538,6 +552,15 @@ class MainActivity : ComponentActivity() {
                 onDismiss = { showProfilerState = false },
             )
         }
+    }
+
+    private fun activeButtonNames(): List<String> {
+        val names = listOf(
+            "il" to B_IL, "ir" to B_IR, "hz" to B_HZ, "horn" to B_HORN,
+            "lights" to B_LIGHTS, "dip" to B_DIP, "cam1" to B_CAM1, "cam2" to B_CAM2,
+            "cam3" to B_CAM3, "hb" to B_HB, "f5" to B_F5,
+        )
+        return names.filter { controls.btnMask and it.second != 0 }.map { it.first }
     }
 
     private fun pressBit(bit: Int, down: Boolean) {

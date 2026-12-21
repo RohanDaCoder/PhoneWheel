@@ -50,12 +50,20 @@ class GyroWheelClient(
     @Volatile var recordRtt: Boolean = false
     @Volatile var pongCount: Long = 0
     private val rttLock = Any()
-    private val rttRing = ArrayDeque<Float>(600)
+    private val rttRing = ArrayDeque<Pair<Long, Float>>(600)
 
-    fun snapshotRttSamples(): List<Float> = synchronized(rttLock) { rttRing.toList() }
+    /** (elapsedRealtimeMs, rttMs) pairs, oldest first. */
+    fun snapshotRttSamples(): List<Pair<Long, Float>> = synchronized(rttLock) { rttRing.toList() }
 
     fun clearRttSamples() {
         synchronized(rttLock) { rttRing.clear() }
+    }
+
+    /** Link/server event sink for the profiler: (type, detail). */
+    @Volatile var onEvent: ((String, String) -> Unit)? = null
+    @Volatile private var lastServerKey: String = ""
+    private fun emitEvent(type: String, detail: String) {
+        try { onEvent?.invoke(type, detail) } catch (ignored: Exception) { }
     }
     @Volatile var serverProto: Int? = null
     @Volatile var serverVersion: String? = null
@@ -117,8 +125,12 @@ class GyroWheelClient(
     }
 
     private fun noteServer(proto: Int, version: String?) {
+        val was = incompatible
         serverProto = proto
         if (version != null) serverVersion = version
+        val now = incompatible
+        if (now && !was) emitEvent("incompatible_on", "proto=$proto")
+        if (!now && was) emitEvent("incompatible_off", "proto=$proto")
     }
 
     // ---------------- discovery (UDP beacon 42425) ----------------
@@ -143,6 +155,11 @@ class GyroWheelClient(
                             val info = Protocol.parseBeacon(msg) ?: continue
                             noteServer(info.proto, info.version)
                             val src = p.address.hostAddress ?: continue
+                            val key = "$src/${info.proto}/${info.version}"
+                            if (key != lastServerKey) {
+                                lastServerKey = key
+                                emitEvent("server_found", "$src proto=${info.proto} v=${info.version ?: "?"}")
+                            }
                             if (manualIp || src == targetIp) continue
                             targetIp = src
                             addrDirty = true
@@ -174,16 +191,17 @@ class GyroWheelClient(
             if (hello != null) noteServer(hello.proto, hello.version)
             lastBridgeMsgMs = SystemClock.elapsedRealtime()
         } else if (line.startsWith("PONG")) {
-            lastBridgeMsgMs = SystemClock.elapsedRealtime()
+            val nowMs = SystemClock.elapsedRealtime()
+            lastBridgeMsgMs = nowMs
             pongCount++
             val ts = Protocol.parsePongTs(line) ?: return
-            val sample = (SystemClock.elapsedRealtime() - ts).toFloat()
+            val sample = (nowMs - ts).toFloat()
             if (sample >= 0 && sample < 5000f) {
                 rttEmaMs = if (rttEmaMs == 0f) sample else rttEmaMs * 0.8f + sample * 0.2f
                 if (recordRtt) {
                     synchronized(rttLock) {
                         if (rttRing.size >= 600) rttRing.removeFirst()
-                        rttRing.addLast(sample)
+                        rttRing.addLast(nowMs to sample)
                     }
                 }
             }
@@ -233,6 +251,7 @@ class GyroWheelClient(
         val t = Thread {
             var udp: DatagramSocket? = null
             var lastSend = 0L
+            var lastLinkOk = false
             while (!Thread.currentThread().isInterrupted) {
                 try {
                     if (udp == null) {
@@ -265,6 +284,10 @@ class GyroWheelClient(
                     linkOk = false
                     log("send failed", e)
                     try { Thread.sleep(300) } catch (_: InterruptedException) { }
+                }
+                if (linkOk != lastLinkOk) {
+                    lastLinkOk = linkOk
+                    emitEvent(if (linkOk) "link_up" else "link_lost", "")
                 }
             }
         }
