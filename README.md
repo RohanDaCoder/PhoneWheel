@@ -8,6 +8,7 @@ Phone touch steering wheel for PC games — tested with Euro Truck Simulator 2
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.12.00-4285F4?style=for-the-badge)](https://developer.android.com/jetpack/compose)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge)](LICENSE)
 
 </div>
 
@@ -136,6 +137,8 @@ build_apk.ps1       Android release build
 build_bridge.ps1    Bridge build (pinned vJoy setup embed + gcc)
 run.ps1             One-click: install/launch app + start bridge
 ETS2GyroWheel.apk   Prebuilt signed release APK
+LICENSE             Apache License 2.0
+NOTICE              Attribution notice
 README.md
 ```
 
@@ -149,4 +152,4 @@ README.md
 
 ## License
 
-No root license file yet. The bundled vJoy components are MIT-licensed (Copyright (c) 2017 Shaul Eizikovich) — see `bridge-c/vJoy-LICENSE.txt`; the embedded installer is redistributed unchanged per that license.
+PhoneWheel is licensed under the Apache License 2.0 — see [LICENSE](LICENSE) and the attribution notice in [NOTICE](NOTICE): derivative works must preserve attribution notices, and no trademark rights are granted. The bundled vJoy components remain under the MIT License (Copyright (c) 2017 Shaul Eizikovich) — see `bridge-c/vJoy-LICENSE.txt`; the embedded installer is redistributed unchanged per that license.
