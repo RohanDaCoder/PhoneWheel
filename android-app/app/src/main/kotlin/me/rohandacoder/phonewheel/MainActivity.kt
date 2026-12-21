@@ -83,7 +83,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 /**
- * ETS2 Touch Wheel — touch-only, WiFi-LAN UDP, binary "GW2T" -> C bridge -> vJoy.
+ * PhoneWheel — touch-only, WiFi-LAN UDP, binary "GW3T" -> C bridge -> vJoy.
  * UI/state lives here; transport is isolated in net/ (see PhoneWheelClient).
  */
 class MainActivity : ComponentActivity() {

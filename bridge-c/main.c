@@ -1,6 +1,6 @@
 /*
  * ETS2 Touch Wheel bridge — touch-only, WiFi-LAN UDP, vJoy-only.
- * phone --UDP 42424 (binary "GW1T")--> this --> vJoy device 1 | beacon 42425
+ * phone --UDP 42424 (binary "GW3T")--> this --> vJoy device 1 | beacon 42425
  * Build: .\build_bridge.ps1  (embeds the official vJoy installer for first-run driver setup)
  *   or: gcc -O2 -std=c11 -Wall -Wextra -o bridge-c/phonewheel-bridge.exe bridge-c/main.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
  * Usage: bridge-c/phonewheel-bridge.exe [--console]
@@ -32,13 +32,13 @@
 #endif
 
 enum { PORT = 42424, BEACON_PORT = 42425, DEV = 1, TIMEOUT_MS = 300, PKT_LEN = 36 };
-#define PROTO_VER 2
+#define PROTO_VER 3
 #define BRIDGE_VER "1.0"
 enum { B_IL, B_IR, B_HZ, B_HORN, B_LIGHTS, B_DIP, B_CAM1, B_CAM2, B_CAM3, B_HB, B_F5, B_COUNT };
 static const char *BTN_NAME[B_COUNT] = {"il","ir","hz","horn","lights","dip","cam1","cam2","cam3","hb","f5"};
 static const UCHAR BTN_ID[B_COUNT] = {2, 3, 9, 4, 5, 6, 1, 7, 8, 10, 11};
 
-/* wire (little-endian): "GW1T" u32 seq | i64 ts_ms | f32 steer[-1,1] thr[0,1] brk[0,1] | u32 btn | u16 rtt | u8 flags | u8 pad */
+/* wire (little-endian): "GW3T" u32 seq | i64 ts_ms | f32 steer[-1,1] thr[0,1] brk[0,1] | u32 btn | u16 rtt | u8 flags | u8 proto */
 #pragma pack(push, 1)
 typedef struct { char magic[4]; uint32_t seq; int64_t ts; float steer, thr, brk; uint32_t btn; uint16_t rtt; uint8_t flags, proto; } Bin;
 #pragma pack(pop)
@@ -133,7 +133,7 @@ static Ack ingest(const char *s, int n) {
     Ack a = {0, -1, 0};
     if (n != PKT_LEN) return a;
     Bin b; memcpy(&b, s, sizeof b);
-    if (memcmp(b.magic, "GW2T", 4) || b.proto != PROTO_VER) {
+    if (memcmp(b.magic, "GW3T", 4) || b.proto != PROTO_VER) {
         static char rej_ip[46] = ""; static int rej_proto = -99;
         if (strcmp(rej_ip, in.ip) || rej_proto != b.proto) {
             snprintf(rej_ip, sizeof rej_ip, "%s", in.ip); rej_proto = b.proto;

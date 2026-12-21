@@ -33,8 +33,8 @@ class DriveControls {
 }
 
 /**
- * UDP transport for protocol v2: LAN discovery (beacon 42425), sender
- * (GW2T packets to PC port 42424), reader (HELLO/PONG).
+ * UDP transport for protocol v3: LAN discovery (beacon 42425), sender
+ * (GW3T packets to PC port 42424), reader (HELLO/PONG).
  * Version gate: once the server protocol is known (beacon/HELLO) and does
  * not match [Protocol.PROTOCOL_VERSION], nothing is transmitted.
  */

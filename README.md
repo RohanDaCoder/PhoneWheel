@@ -22,7 +22,7 @@ PhoneWheel turns your Android phone into a steering wheel for PC games. The phon
 flowchart LR
     subgraph Phone["Android phone (Compose app)"]
         UI["Touch wheel, texture pedals,<br/>buttons, profiler"]
-        NET["net/ — GW2T protocol v2<br/>discovery, sender, reader"]
+        NET["net/ — GW3T protocol v3<br/>discovery, sender, reader"]
         UI --> NET
     end
     subgraph PC["Windows PC bridge (C)"]
@@ -35,7 +35,7 @@ flowchart LR
     V --> G["Any DirectInput game<br/>(ETS2 tested)"]
 ```
 
-Phone and bridge speak **protocol v2** and exchange versions in the beacon (`PHONEWHEEL_BRIDGE 42424 VJOY 2 1.0`), in HELLO replies, and in every packet. Only matching versions can play: mismatches show `INCOMPATIBLE` on the phone and are dropped by the bridge with no vJoy output.
+Phone and bridge speak **protocol v3** and exchange versions in the beacon (`PHONEWHEEL_BRIDGE 42424 VJOY 3 1.0`), in HELLO replies, and in every packet. Only matching versions can play: mismatches show `INCOMPATIBLE` on the phone and are dropped by the bridge with no vJoy output.
 
 ## Quick Start
 
@@ -73,7 +73,7 @@ Or use the one-click launcher (installs the APK, sets up adb, starts the bridge)
 
 **Settings (⚙):** speed-sensitive hardness toggle, full-lock angle (30–90°), wheel center-Y and wheel-size sliders, reset to defaults.
 
-**Link status:** `[paused]` · `● LIVE <mode> <RTT>ms` · `INCOMPATIBLE v<n>≠v2` · `◌ SENT · NO REPLY` · `○ NO LINK`. The bridge answers with `HELLO` (mode + speed + versions) and `PONG <ts>` heartbeats; the phone measures RTT on its own clock (EMA) and reports it back in each packet. Turning STREAM off (or backgrounding the app) sends flush packets so the bridge zeroes output immediately and drops stale packets.
+**Link status:** `[paused]` · `● LIVE <mode> <RTT>ms` · `INCOMPATIBLE v<n>≠v3` · `◌ SENT · NO REPLY` · `○ NO LINK`. The bridge answers with `HELLO` (mode + speed + versions) and `PONG <ts>` heartbeats; the phone measures RTT on its own clock (EMA) and reports it back in each packet. Turning STREAM off (or backgrounding the app) sends flush packets so the bridge zeroes output immediately and drops stale packets.
 
 ## Game setup
 
@@ -85,7 +85,7 @@ Or use the one-click launcher (installs the APK, sets up adb, starts the bridge)
 
 ## Bridge
 
-- Listeners: UDP `0.0.0.0:42424` (GW2T packets, 36 bytes, little-endian) + beacon UDP/42425. No HTTP server.
+- Listeners: UDP `0.0.0.0:42424` (GW3T packets, 36 bytes, little-endian) + beacon UDP/42425. No HTTP server.
 - Output: direct driver ioctl (`LOAD_POSITIONS` of a `JOYSTICK_POSITION_V3`) — no `vJoyInterface.dll` needed at runtime.
 - Failsafe: no packet for 300 ms → steering centers, pedals/buttons release. If another feeder owns vJoy Device 1, the bridge exits with a "busy" message.
 - Telemetry (ETS2/ATS plugin): when the SimTelemetryETS2 shared-memory plugin is present, the bridge reads speed, parking brake, indicators, lights, wipers, engine state, fuel level/capacity/consumption, and remaining route distance (rev5 layout), forwarding them in HELLO; the phone mirrors those states (handbrake face, indicator/light highlights, fuel/NAV strip). Without the plugin, speed reads 0 and local latch/momentary behavior applies.

@@ -10,9 +10,9 @@ data class HelloInfo(
     val fuelL: Float = 0f, val fuelCap: Float = 0f, val fuelCons: Float = 0f, val routeM: Float = 0f,
 )
 
-/** Wire protocol v2. Both sides must run PROTOCOL_VERSION; mismatches fail closed. */
+/** Wire protocol v3. Both sides must run PROTOCOL_VERSION; mismatches fail closed. */
 object Protocol {
-    const val PROTOCOL_VERSION = 2
+    const val PROTOCOL_VERSION = 3
     const val PC_PORT = 42424
     const val BEACON_PORT = 42425
     const val PKT_LEN = 36
@@ -25,7 +25,7 @@ object Protocol {
     const val TF_LIGHT_HIGH = 32
     const val TF_WIPER = 64
     const val TF_ENGINE = 128
-    private val MAGIC = byteArrayOf('G'.code.toByte(), 'W'.code.toByte(), '2'.code.toByte(), 'T'.code.toByte())
+    private val MAGIC = byteArrayOf('G'.code.toByte(), 'W'.code.toByte(), '3'.code.toByte(), 'T'.code.toByte())
 
     /** 36 B LE: magic | u32 seq | i64 ts_ms | f32 steer thr brk | u32 btn | u16 rtt | u8 flags | u8 proto */
     fun encodePacket(
