@@ -58,12 +58,12 @@ jobs:
           key: vjoy-setup-2.2.2.0-ef569a31
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
-          install: mingw-w64-x86_64-gcc
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
       - name: Build bridge (embedded vJoy installer)
         shell: pwsh
         run: |
-          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
           .\build_bridge.ps1 -Out bridge-c\phonewheel-bridge-ci.exe
           Copy-Item bridge-c\phonewheel-bridge-ci.exe "PhoneWheel-bridge-$env:GITHUB_REF_NAME.exe"
       - uses: actions/upload-artifact@v7
