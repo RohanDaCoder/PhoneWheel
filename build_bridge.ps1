@@ -10,8 +10,12 @@ $bridge = Join-Path $root 'bridge-c'
 $setup = Join-Path $bridge 'vjoy-setup.exe'
 $url = 'https://github.com/BrunnerInnovation/vJoy/releases/download/v2.2.2.0/vJoySetup_v2.2.2.0_Win10_Win11.exe'
 $sha = 'EF569A3105CD301B89580F18F60C66B339E95296ACF2C0DFCAF4B4BBF8AB68FE'
-$gcc = 'C:\Program Files\mingw64\bin\gcc.exe'
-$windres = 'C:\Program Files\mingw64\bin\windres.exe'
+$gcc = if ($env:GCC_EXE) { $env:GCC_EXE }
+       elseif (Get-Command gcc -ErrorAction SilentlyContinue) { (Get-Command gcc).Source }
+       else { 'C:\Program Files\mingw64\bin\gcc.exe' }
+$windres = if ($env:WINDRES_EXE) { $env:WINDRES_EXE }
+           elseif (Get-Command windres -ErrorAction SilentlyContinue) { (Get-Command windres).Source }
+           else { 'C:\Program Files\mingw64\bin\windres.exe' }
 $res = @()
 
 if (-not $NoInstaller) {

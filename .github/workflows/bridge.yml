@@ -1,0 +1,31 @@
+name: Bridge
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+      - name: Build bridge (embedded vJoy installer)
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          .\build_bridge.ps1 -Out bridge-c\gyrowheel-bridge-ci.exe
+      - name: Smoke check embedded installer extraction
+        shell: pwsh
+        run: |
+          .\bridge-c\gyrowheel-bridge-ci.exe --extract-vjoy-setup "$env:TEMP\vjoy-setup-check.exe"
+          $h = (Get-FileHash "$env:TEMP\vjoy-setup-check.exe" -Algorithm SHA256).Hash
+          if ($h -ne "EF569A3105CD301B89580F18F60C66B339E95296ACF2C0DFCAF4B4BBF8AB68FE") { throw "extracted installer hash mismatch: $h" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneWheel-bridge-exe
+          path: bridge-c/gyrowheel-bridge-ci.exe
+          if-no-files-found: error
