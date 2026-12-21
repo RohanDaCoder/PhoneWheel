@@ -11,27 +11,6 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.locks.LockSupport
 import kotlin.math.roundToInt
 
-/** ETS2 telemetry subset synced from the bridge (SimTelemetryETS2 rev5). */
-data class TelemetrySnapshot(
-    val available: Boolean,
-    val flags: Int,
-    val fuelL: Float,
-    val fuelCap: Float,
-    val fuelCons: Float,
-    val routeM: Float,
-)
-
-/** Mutable drive inputs written by the UI layer, read by [PhoneWheelClient]. No UI types. */
-class DriveControls {
-    @Volatile var angleDeg: Float = 0f
-    @Volatile var throttle: Float = 0f
-    @Volatile var brake: Float = 0f
-    @Volatile var btnMask: Int = 0
-    /** Wired by the client: mark dirty + wake the sender thread. */
-    @Volatile var kickAction: (() -> Unit)? = null
-    fun kick() { kickAction?.invoke() }
-}
-
 /**
  * UDP transport for protocol v3: LAN discovery (beacon 42425), sender
  * (GW3T packets to PC port 42424), reader (HELLO/PONG).

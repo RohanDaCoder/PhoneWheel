@@ -27,6 +27,26 @@ object Protocol {
     const val TF_ENGINE = 128
     const val TF_IL_PHASE = 256
     const val TF_IR_PHASE = 512
+
+    // Button bits (packet btnMask; mirror of the bridge's B_* enum)
+    const val B_IL = 1
+    const val B_IR = 1 shl 1
+    const val B_HZ = 1 shl 2
+    const val B_HORN = 1 shl 3
+    const val B_LIGHTS = 1 shl 4
+    const val B_DIP = 1 shl 5
+    const val B_CAM1 = 1 shl 6
+    const val B_CAM2 = 1 shl 7
+    const val B_CAM3 = 1 shl 8
+    const val B_HB = 1 shl 9
+    const val B_F5 = 1 shl 10
+
+    /** Display names in bit order (matches the bridge BTN_NAME table). */
+    val BUTTON_NAMES: List<Pair<String, Int>> = listOf(
+        "il" to B_IL, "ir" to B_IR, "hz" to B_HZ, "horn" to B_HORN,
+        "lights" to B_LIGHTS, "dip" to B_DIP, "cam1" to B_CAM1, "cam2" to B_CAM2,
+        "cam3" to B_CAM3, "hb" to B_HB, "f5" to B_F5,
+    )
     private val MAGIC = byteArrayOf('G'.code.toByte(), 'W'.code.toByte(), '3'.code.toByte(), 'T'.code.toByte())
 
     /** 36 B LE: magic | u32 seq | i64 ts_ms | f32 steer thr brk | u32 btn | u16 rtt | u8 flags | u8 proto */
