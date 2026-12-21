@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import me.rohandacoder.phonewheel.R
 
 /** Palette mirrored from res/values/colors.xml. */
@@ -82,17 +80,13 @@ fun HoldButton(
     contentDesc: String? = null,
     externalPressed: Boolean = false,
     blinking: Boolean = false,
+    blinkPhase: Boolean = true,
     onPress: () -> Unit,
     onRelease: () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
     val effectivePressed = pressed || externalPressed
-    var blinkOn by remember { mutableStateOf(true) }
-    LaunchedEffect(blinking) {
-        blinkOn = true
-        while (blinking) { delay(450); blinkOn = !blinkOn }
-    }
-    val showBlink = blinking && effectivePressed && blinkOn
+    val showBlink = blinking && effectivePressed && blinkPhase
     val bg = when {
         showBlink -> AppColors.BtnPressed
         style == BtnStyle.Normal -> if (effectivePressed) AppColors.BtnPressed else AppColors.Btn

@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
     private var linkTextState by mutableStateOf("○ NO LINK")
     private var linkColorState by mutableStateOf(AppColors.Red)
     private var telState by mutableStateOf(TelemetrySnapshot(false, 0, 0f, 0f, 0f, 0f))
+    private var blinkClockState by mutableStateOf(true)
 
     private fun prefs(): SharedPreferences = getSharedPreferences(PREFS, MODE_PRIVATE)
 
@@ -407,7 +408,17 @@ class MainActivity : ComponentActivity() {
         val tel = telState
         val ilDisplay = if (tel.available) (tel.flags and Protocol.TF_IL) != 0 else ilHeldState
         val irDisplay = if (tel.available) (tel.flags and Protocol.TF_IR) != 0 else irHeldState
-        val hzDisplay = tel.available && ilDisplay && irDisplay
+        val hzDisplay = if (tel.available) ilDisplay && irDisplay else hzHeldState
+        val anyBlink = ilDisplay || irDisplay || hzDisplay
+        LaunchedEffect(anyBlink) {
+            if (anyBlink) {
+                blinkClockState = true
+                while (true) { delay(450); blinkClockState = !blinkClockState }
+            }
+        }
+        // Blink phase: game's own lamp phase when telemetry is present, else the shared local clock (all buttons in sync).
+        val ilPhase = if (tel.available) (tel.flags and Protocol.TF_IL_PHASE) != 0 else blinkClockState
+        val irPhase = if (tel.available) (tel.flags and Protocol.TF_IR_PHASE) != 0 else blinkClockState
 
         LaunchedEffect(Unit) {
             if (!updateCheckedThisRun) {
@@ -644,13 +655,15 @@ class MainActivity : ComponentActivity() {
                         iconRes = R.drawable.ic_indicator_left, contentDesc = "Left indicator, hold",
                         externalPressed = ilHeldState || (telState.available && (telState.flags and Protocol.TF_IL) != 0),
                         blinking = ilDisplay,
+                        blinkPhase = ilPhase,
                         onPress = { ilHeldState = !ilHeldState; pulseIndicator(B_IL); haptic() }, onRelease = {},
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_hazard, contentDesc = "Hazard warning lights, hold",
-                        externalPressed = telState.available && (telState.flags and Protocol.TF_IL) != 0 && (telState.flags and Protocol.TF_IR) != 0,
+                        externalPressed = hzDisplay,
                         blinking = hzDisplay,
+                        blinkPhase = ilPhase,
                         onPress = { hzHeldState = !hzHeldState; pulseIndicator(B_HZ); haptic() }, onRelease = {},
                     )
                     HoldButton(
@@ -658,6 +671,7 @@ class MainActivity : ComponentActivity() {
                         iconRes = R.drawable.ic_indicator_right, contentDesc = "Right indicator, hold",
                         externalPressed = irHeldState || (telState.available && (telState.flags and Protocol.TF_IR) != 0),
                         blinking = irDisplay,
+                        blinkPhase = irPhase,
                         onPress = { irHeldState = !irHeldState; pulseIndicator(B_IR); haptic() }, onRelease = {},
                     )
                 }

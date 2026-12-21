@@ -323,6 +323,8 @@ static DWORD WINAPI timer_thread(LPVOID unused) {   /* failsafe + console + tele
                 if ((unsigned char)shm[582]) tel_flags |= 1;    /* parkBrake */
                 if ((unsigned char)shm[588]) tel_flags |= 2;    /* blinkerLeftOn */
                 if ((unsigned char)shm[589]) tel_flags |= 4;    /* blinkerRightOn */
+                if ((unsigned char)shm[586]) tel_flags |= 256;  /* blinkerLeftActive (lamp phase) */
+                if ((unsigned char)shm[587]) tel_flags |= 512;  /* blinkerRightActive (lamp phase) */
                 if ((unsigned char)shm[590]) tel_flags |= 8;    /* lightsParking */
                 if ((unsigned char)shm[591]) tel_flags |= 16;   /* lightsBeamLow */
                 if ((unsigned char)shm[592]) tel_flags |= 32;   /* lightsBeamHigh */

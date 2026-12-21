@@ -25,6 +25,8 @@ object Protocol {
     const val TF_LIGHT_HIGH = 32
     const val TF_WIPER = 64
     const val TF_ENGINE = 128
+    const val TF_IL_PHASE = 256
+    const val TF_IR_PHASE = 512
     private val MAGIC = byteArrayOf('G'.code.toByte(), 'W'.code.toByte(), '3'.code.toByte(), 'T'.code.toByte())
 
     /** 36 B LE: magic | u32 seq | i64 ts_ms | f32 steer thr brk | u32 btn | u16 rtt | u8 flags | u8 proto */
