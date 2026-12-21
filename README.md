@@ -97,7 +97,7 @@ Tap **PROF** in the header to open the profiler: press **START**, drive as usual
 
 ## Build
 
-**Android client (Kotlin + Jetpack Compose):** requires JDK 17+ and Android SDK 36. The SDK is located via `ANDROID_SDK_ROOT` or untracked `android-app/local.properties`. Release signing reads `android-app/keystore.properties` (copy `android-app/keystore.properties.example` and fill in local values; gitignored). Signing key lives in `signing/debug.keystore` (gitignored — back it up; losing it requires uninstalling before reinstalling).
+**Android client (Kotlin + Jetpack Compose):** requires JDK 17+ and Android SDK 36. The SDK is located via `ANDROID_SDK_ROOT` or untracked `android-app/local.properties`. Release signing reads `android-app/keystore.properties` (copy `android-app/keystore.properties.example` and fill in local values; gitignored). Signing key lives in `signing/release.keystore` (gitignored - back it up with its password; losing either requires uninstalling before reinstalling with a new key).
 
 ```powershell
 .\build_apk.ps1   # Gradle release build + copy to ETS2GyroWheel.apk + signature check
