@@ -64,7 +64,7 @@ Or use the one-click launcher (installs the APK, sets up adb, starts the bridge)
 | Area | Controls |
 |---|---|
 | Bottom-left wheel | Drag to steer (springs back on release). Textured rim rotates around its center anchor. |
-| Top-left | HANDBRAKE switch texture (tap toggles parking brake in game; face stays lit until next tap), LIGHT |
+| Top-left | HANDBRAKE switch texture (tap pulses vJoy handbrake once; face mirrors actual parking-brake state when telemetry is present, else latches per tap), LIGHT (mirrors lights state) |
 | Center top | Link status chip, ⚙ settings, F5, PROF (profiler) |
 | Center | Big angle + speed readouts, GAIN (LOOSE/NORMAL/HEAVY steering sensitivity), STREAM toggle |
 | Top-right | CAM 1/2/3, DIP + HORN |
@@ -88,6 +88,7 @@ Or use the one-click launcher (installs the APK, sets up adb, starts the bridge)
 - Listeners: UDP `0.0.0.0:42424` (GW2T packets, 36 bytes, little-endian) + beacon UDP/42425. No HTTP server.
 - Output: direct driver ioctl (`LOAD_POSITIONS` of a `JOYSTICK_POSITION_V3`) — no `vJoyInterface.dll` needed at runtime.
 - Failsafe: no packet for 300 ms → steering centers, pedals/buttons release. If another feeder owns vJoy Device 1, the bridge exits with a "busy" message.
+- Telemetry (ETS2/ATS plugin): when the SimTelemetryETS2 shared-memory plugin is present, the bridge reads speed, parking brake, indicators, lights, wipers, engine state, fuel level/capacity/consumption, and remaining route distance (rev5 layout), forwarding them in HELLO; the phone mirrors those states (handbrake face, indicator/light highlights, fuel/NAV strip). Without the plugin, speed reads 0 and local latch/momentary behavior applies.
 - Console: `--console` shows a live single-line status (steer/throttle/brake bars, active buttons, speed, RTT, packet count) that adapts to narrow terminals without wrapping.
 - Extras: `--extract-vjoy-setup <path>` writes out the embedded vJoy installer.
 

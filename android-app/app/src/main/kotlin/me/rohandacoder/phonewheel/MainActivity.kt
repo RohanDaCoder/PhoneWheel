@@ -35,7 +35,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -62,6 +64,7 @@ import kotlinx.coroutines.delay
 import me.rohandacoder.phonewheel.net.DriveControls
 import me.rohandacoder.phonewheel.net.PhoneWheelClient
 import me.rohandacoder.phonewheel.net.Protocol
+import me.rohandacoder.phonewheel.net.TelemetrySnapshot
 import me.rohandacoder.phonewheel.net.UpdateClient
 import me.rohandacoder.phonewheel.net.UpdateManifest
 import me.rohandacoder.phonewheel.profiler.ControlContext
@@ -139,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private var speedState by mutableIntStateOf(0)
     private var linkTextState by mutableStateOf("○ NO LINK")
     private var linkColorState by mutableStateOf(AppColors.Red)
+    private var telState by mutableStateOf(TelemetrySnapshot(false, 0, 0f, 0f, 0f, 0f))
 
     private fun prefs(): SharedPreferences = getSharedPreferences(PREFS, MODE_PRIVATE)
 
@@ -432,7 +436,7 @@ class MainActivity : ComponentActivity() {
                 )
                 Box(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 6.dp, vertical = 3.dp)) {
                     HandbrakeButton(
-                        latchedOn = handbrakeOnState,
+                        latchedOn = if (telState.available) (telState.flags and Protocol.TF_PARK) != 0 else handbrakeOnState,
                         modifier = Modifier.fillMaxSize(),
                         onPress = {
                             handbrakeOnState = !handbrakeOnState
@@ -449,6 +453,7 @@ class MainActivity : ComponentActivity() {
                         "LIGHT", Modifier.fillMaxSize(),
                         iconRes = R.drawable.ic_light, fontSize = 11.sp,
                         contentDesc = "Lights, double-click for high beam latch",
+                        externalPressed = telState.available && (telState.flags and (Protocol.TF_LIGHT_PARK or Protocol.TF_LIGHT_LOW or Protocol.TF_LIGHT_HIGH)) != 0,
                         onPress = { pressBit(B_LIGHTS, true); haptic() },
                         onRelease = { pressBit(B_LIGHTS, false) },
                     )
@@ -515,6 +520,22 @@ class MainActivity : ComponentActivity() {
                     color = AppColors.TextPrimary, fontSize = 17.sp,
                     fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
                 )
+                if (telState.available) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TelChip(R.drawable.ic_engine, "ENG", (telState.flags and Protocol.TF_ENGINE) != 0)
+                        TelChip(R.drawable.ic_light, "LIGHT", (telState.flags and (Protocol.TF_LIGHT_PARK or Protocol.TF_LIGHT_LOW or Protocol.TF_LIGHT_HIGH)) != 0)
+                        TelChip(R.drawable.ic_wiper, "WIPER", (telState.flags and Protocol.TF_WIPER) != 0)
+                        Text(
+                            "FUEL ${telState.fuelL.toInt()}/${telState.fuelCap.toInt()}L · ${String.format(Locale.US, "%.1f", telState.fuelCons)} L/100km · NAV ${String.format(Locale.US, "%.1f", telState.routeM / 1000f)} km",
+                            Modifier.padding(start = 8.dp),
+                            color = AppColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
                 Spacer(Modifier.weight(1f))
 
                 Row(
@@ -576,6 +597,7 @@ class MainActivity : ComponentActivity() {
                     HoldButton(
                         "DIP", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_dip, fontSize = 11.sp, contentDesc = "Dipper flash, hold",
+                        externalPressed = telState.available && (telState.flags and Protocol.TF_LIGHT_HIGH) != 0,
                         onPress = { pressBit(B_DIP, true); haptic() }, onRelease = { pressBit(B_DIP, false) },
                     )
                     HoldButton(
@@ -591,18 +613,19 @@ class MainActivity : ComponentActivity() {
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_left, contentDesc = "Left indicator, hold",
-                        externalPressed = ilHeldState,
+                        externalPressed = ilHeldState || (telState.available && (telState.flags and Protocol.TF_IL) != 0),
                         onPress = { pressBit(B_IL, true); haptic() }, onRelease = { pressBit(B_IL, false) },
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_hazard, contentDesc = "Hazard warning lights, hold",
+                        externalPressed = telState.available && (telState.flags and Protocol.TF_IL) != 0 && (telState.flags and Protocol.TF_IR) != 0,
                         onPress = { pressBit(B_HZ, true); haptic() }, onRelease = { pressBit(B_HZ, false) },
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_right, contentDesc = "Right indicator, hold",
-                        externalPressed = irHeldState,
+                        externalPressed = irHeldState || (telState.available && (telState.flags and Protocol.TF_IR) != 0),
                         onPress = { pressBit(B_IR, true); haptic() }, onRelease = { pressBit(B_IR, false) },
                     )
                 }
@@ -680,6 +703,25 @@ class MainActivity : ComponentActivity() {
         return names.filter { controls.btnMask and it.second != 0 }.map { it.first }
     }
 
+    @Composable
+    private fun TelChip(iconRes: Int, label: String, on: Boolean) {
+        Row(
+            Modifier.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(iconRes), null,
+                tint = if (on) AppColors.Accent else AppColors.TextSecondary.copy(alpha = 0.4f),
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                label, Modifier.padding(start = 3.dp),
+                color = if (on) AppColors.Accent else AppColors.TextSecondary.copy(alpha = 0.4f),
+                fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+
     private fun pressBit(bit: Int, down: Boolean) {
         when (bit) {
             B_IL -> ilHeldState = down
@@ -705,6 +747,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateLinkUi() {
+        telState = client.telemetrySnapshot()
         if (!streamingState) {
             linkTextState = "[paused]"
             linkColorState = AppColors.Red

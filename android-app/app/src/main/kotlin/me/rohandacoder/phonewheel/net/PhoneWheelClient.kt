@@ -11,6 +11,16 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.locks.LockSupport
 import kotlin.math.roundToInt
 
+/** ETS2 telemetry subset synced from the bridge (SimTelemetryETS2 rev5). */
+data class TelemetrySnapshot(
+    val available: Boolean,
+    val flags: Int,
+    val fuelL: Float,
+    val fuelCap: Float,
+    val fuelCons: Float,
+    val routeM: Float,
+)
+
 /** Mutable drive inputs written by the UI layer, read by [PhoneWheelClient]. No UI types. */
 class DriveControls {
     @Volatile var angleDeg: Float = 0f
@@ -67,6 +77,17 @@ class PhoneWheelClient(
     }
     @Volatile var serverProto: Int? = null
     @Volatile var serverVersion: String? = null
+    @Volatile var telAvailable: Boolean = false
+    @Volatile var telFlags: Int = 0
+    @Volatile var telFuelL: Float = 0f
+    @Volatile var telFuelCap: Float = 0f
+    @Volatile var telFuelCons: Float = 0f
+    @Volatile var telRouteM: Float = 0f
+
+    fun telemetrySnapshot(): TelemetrySnapshot = TelemetrySnapshot(
+        available = telAvailable, flags = telFlags,
+        fuelL = telFuelL, fuelCap = telFuelCap, fuelCons = telFuelCons, routeM = telRouteM,
+    )
     @Volatile var lastBridgeMsgMs: Long = 0
 
     val incompatible: Boolean
@@ -188,7 +209,15 @@ class PhoneWheelClient(
             if (parts.size > 1) bridgeMode = parts[1]
             if (parts.size > 2) parts[2].toIntOrNull()?.let { speedKmh = it }
             val hello = Protocol.parseHello(line)
-            if (hello != null) noteServer(hello.proto, hello.version)
+            if (hello != null) {
+                noteServer(hello.proto, hello.version)
+                telAvailable = hello.telAvailable
+                telFlags = hello.telFlags
+                telFuelL = hello.fuelL
+                telFuelCap = hello.fuelCap
+                telFuelCons = hello.fuelCons
+                telRouteM = hello.routeM
+            }
             lastBridgeMsgMs = SystemClock.elapsedRealtime()
         } else if (line.startsWith("PONG")) {
             val nowMs = SystemClock.elapsedRealtime()

@@ -88,6 +88,11 @@ static struct { double steer, thr, brk; unsigned btn; int rtt; long long ts, las
 static unsigned btn_sent;
 static int ax_sent[3] = {-1, -1, -1};
 static volatile LONG speed_kmh, fatal;
+/* ETS2 telemetry (SimTelemetryETS2 rev5 subset; offsets from nlhans/ets2-sdk-plugin common header).
+ * Flags: 1 parkBrake, 2 blinkerLeftOn, 4 blinkerRightOn, 8 lightsParking, 16 lightsBeamLow,
+ *        32 lightsBeamHigh, 64 wipers, 128 engineEnabled. (Mirror of Protocol TF_* on the phone.) */
+static volatile LONG tel_available, tel_flags;
+static volatile float tel_fuel, tel_fuelcap, tel_fuelcons, tel_route_m;
 static int console, tty;
 
 static double clampd(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -174,7 +179,7 @@ static DWORD WINAPI udp_thread(LPVOID unused) {
     a.sin_family = AF_INET; a.sin_addr.s_addr = INADDR_ANY; a.sin_port = htons(PORT);
     if (bind(s, (struct sockaddr *)&a, sizeof a)) { logmsg("[udp] bind failed"); fatal = 1; return 1; }
     logmsg("[udp] listening 0.0.0.0:%d", PORT);
-    char buf[2048], m[48];
+    char buf[2048], m[128];
     ULONGLONG hello = 0;
     for (;;) {
         WSAPOLLFD pfd = { s, POLLIN, 0 };
@@ -198,7 +203,7 @@ static DWORD WINAPI udp_thread(LPVOID unused) {
         ULONGLONG now = GetTickCount64();
         if (now - hello > 900) {
             hello = now;
-            int l = snprintf(m, sizeof m, "HELLO VJOY %ld %d %s\n", speed_kmh, PROTO_VER, BRIDGE_VER);
+            int l = snprintf(m, sizeof m, "HELLO VJOY %ld %d %s %ld %ld %.0f %.0f %.2f %.0f\n", speed_kmh, PROTO_VER, BRIDGE_VER, tel_available, tel_flags, (double)tel_fuel, (double)tel_fuelcap, (double)tel_fuelcons, (double)tel_route_m);
             sendto(s, m, l, 0, (struct sockaddr *)&from, fl);
         }
         int l = pong(a, m, sizeof m);
@@ -302,7 +307,7 @@ static DWORD WINAPI timer_thread(LPVOID unused) {   /* failsafe + console + tele
         if (++tick % 10 == 1 && !shm) {
             map = OpenFileMappingA(FILE_MAP_READ, FALSE, "Local\\SimTelemetryETS2");
             if (map) {
-                shm = (const char *)MapViewOfFile(map, FILE_MAP_READ, 0, 0, 64);
+                shm = (const char *)MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
                 if (shm) logmsg("[telemetry] attached");
                 else { CloseHandle(map); map = NULL; }
             }
@@ -311,8 +316,28 @@ static DWORD WINAPI timer_thread(LPVOID unused) {   /* failsafe + console + tele
         if (shm) {
             unsigned rev; float ms;
             memcpy(&rev, shm + 8, 4); memcpy(&ms, shm + 24, 4);
-            if (rev == 5 && ms > -2.f && ms < 150.f) spd = lrint(fabsf(ms) * 3.6f);
-        }
+            if (rev == 5) {
+                tel_available = 1;
+                if (ms > -2.f && ms < 150.f) spd = lrint(fabsf(ms) * 3.6f);
+                tel_flags = 0;
+                if ((unsigned char)shm[582]) tel_flags |= 1;    /* parkBrake */
+                if ((unsigned char)shm[588]) tel_flags |= 2;    /* blinkerLeftOn */
+                if ((unsigned char)shm[589]) tel_flags |= 4;    /* blinkerRightOn */
+                if ((unsigned char)shm[590]) tel_flags |= 8;    /* lightsParking */
+                if ((unsigned char)shm[591]) tel_flags |= 16;   /* lightsBeamLow */
+                if ((unsigned char)shm[592]) tel_flags |= 32;   /* lightsBeamHigh */
+                if ((unsigned char)shm[581]) tel_flags |= 64;   /* wipers */
+                if ((unsigned char)shm[585]) tel_flags |= 128;  /* engineEnabled */
+                memcpy((void *)&tel_fuel, shm + 88, 4);
+                memcpy((void *)&tel_fuelcap, shm + 92, 4);
+                memcpy((void *)&tel_fuelcons, shm + 100, 4);
+                memcpy((void *)&tel_route_m, shm + 872, 4);
+                if (tel_fuel < 0) tel_fuel = 0;
+                if (tel_fuelcap < 0) tel_fuelcap = 0;
+                if (tel_fuelcons < 0) tel_fuelcons = 0;
+                if (tel_route_m < 0) tel_route_m = 0;
+            } else tel_available = 0;
+        } else tel_available = 0;
         speed_kmh = spd;
     }
     return 0;
