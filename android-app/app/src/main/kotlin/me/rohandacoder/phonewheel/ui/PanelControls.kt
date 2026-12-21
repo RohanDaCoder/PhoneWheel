@@ -92,7 +92,7 @@ fun HoldButton(
         blinkOn = true
         while (blinking) { delay(450); blinkOn = !blinkOn }
     }
-    val showBlink = blinking && effectivePressed && blinkOn
+    val showBlink = blinking && pressed && blinkOn
     val bg = when {
         showBlink -> AppColors.BtnPressed
         style == BtnStyle.Normal -> if (effectivePressed) AppColors.BtnPressed else AppColors.Btn

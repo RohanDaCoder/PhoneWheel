@@ -385,10 +385,6 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun PhoneWheelApp() {
         val resumed = resumedState
-        val tel = telState
-        val ilDisplay = if (tel.available) (tel.flags and Protocol.TF_IL) != 0 else ilHeldState
-        val irDisplay = if (tel.available) (tel.flags and Protocol.TF_IR) != 0 else irHeldState
-        val hzDisplay = tel.available && ilDisplay && irDisplay
 
         LaunchedEffect(Unit) {
             if (!updateCheckedThisRun) {
@@ -624,21 +620,21 @@ class MainActivity : ComponentActivity() {
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_left, contentDesc = "Left indicator, hold",
                         externalPressed = ilHeldState || (telState.available && (telState.flags and Protocol.TF_IL) != 0),
-                        blinking = ilDisplay,
+                        blinking = true,
                         onPress = { pressBit(B_IL, true); haptic() }, onRelease = { pressBit(B_IL, false) },
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_hazard, contentDesc = "Hazard warning lights, hold",
                         externalPressed = telState.available && (telState.flags and Protocol.TF_IL) != 0 && (telState.flags and Protocol.TF_IR) != 0,
-                        blinking = hzDisplay,
+                        blinking = true,
                         onPress = { pressBit(B_HZ, true); haptic() }, onRelease = { pressBit(B_HZ, false) },
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_right, contentDesc = "Right indicator, hold",
                         externalPressed = irHeldState || (telState.available && (telState.flags and Protocol.TF_IR) != 0),
-                        blinking = irDisplay,
+                        blinking = true,
                         onPress = { pressBit(B_IR, true); haptic() }, onRelease = { pressBit(B_IR, false) },
                     )
                 }
