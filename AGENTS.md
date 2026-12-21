@@ -5,7 +5,7 @@
 PhoneWheel turns an Android phone into a steer/pedal/button controller for PC games (tested with Euro Truck Simulator 2):
 
 - **Android app** (`android-app/`, Kotlin + Jetpack Compose, package `me.rohandacoder.phonewheel`): touch steering wheel, texture pedals/buttons, UDP client (`net/`), in-app profiler, GitHub-releases updater.
-- **Windows bridge** (`bridge-c/main.c`, single-file C11 exe): receives GW3T UDP packets, writes them to vJoy Device 1 (axes X/Z/Rz + 11 buttons) via direct driver ioctl (`LOAD_POSITIONS` of `JOYSTICK_POSITION_V3`) — no `vJoyInterface.dll` at runtime. First run on a PC without vJoy installs the official signed driver (embedded installer, UAC prompt) and configures Device 1.
+- **Windows bridge** (`bridge-c/`, modular C11 exe): receives GW3T UDP packets, writes them to vJoy Device 1 (axes X/Z/Rz + 11 buttons) via direct driver ioctl (`LOAD_POSITIONS` of `JOYSTICK_POSITION_V3`) — no `vJoyInterface.dll` at runtime. First run on a PC without vJoy installs the official signed driver (embedded installer, UAC prompt) and configures Device 1.
 - **Protocol v3** (matched pair required): magic `GW3T`, 36-byte little-endian packet (`seq | ts_ms | steer thr brk | btnMask | rtt | flags | proto`), versioned beacon (`PHONEWHEEL_BRIDGE <port> VJOY 3 1.0`, UDP/42425) and HELLO/PONG replies on UDP/42424. Mismatches fail closed: phone shows `INCOMPATIBLE`, bridge drops packets with no vJoy output.
 
 ## Setup commands
@@ -24,14 +24,14 @@ PhoneWheel turns an Android phone into a steer/pedal/button controller for PC ga
 Manual bridge build (no embedded installer; first-run driver install unavailable):
 
 ```powershell
-& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/phonewheel-bridge.exe bridge-c/main.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
+& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/phonewheel-bridge.exe bridge-c/*.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
 ```
 
 ## Development workflow
 
-- **Android:** edit Kotlin under `android-app/app/src/main/kotlin/me/rohandacoder/phonewheel/` (`MainActivity.kt` = state/ticker/lifecycle, `ui/` = Compose components, `net/` = transport, `profiler/` = metrics + JSON). Rebuild with `.\build_apk.ps1`, install with `android install --apks=PhoneWheel.apk --device=<serial>` (resolve serial from `adb devices` at run time — ports/IPs change).
-- **Bridge:** edit the single file `bridge-c/main.c`, build as above, relaunch consoled. A second bridge instance exits with "busy" while Device 1 is owned — stop the old one first.
-- **Paired changes:** any wire-format change must land in both `net/Protocol.kt` and `bridge-c/main.c` in the same commit, with `PROTOCOL_VERSION`/`PROTO_VER`, magic, and README updated together.
+- **Android:** edit Kotlin under `android-app/app/src/main/kotlin/me/rohandacoder/phonewheel/` (`MainActivity.kt` = activity shell + hoisted state + wiring, `Steering.kt`/`BitPulses.kt` = steering math + button pulses, `ui/` = panels + Compose components, `net/` = transport + protocol, `update/` = in-app updater, `profiler/` = metrics + JSON). Rebuild with `.\build_apk.ps1`, install with `android install --apks=PhoneWheel.apk --device=<serial>` (resolve serial from `adb devices` at run time — ports/IPs change).
+- **Bridge:** edit the modules under `bridge-c/` (one purpose per file: `main.c` = entry, `state.*` = shared link state, `protocol.*` = GW3T ingest, `udp.*`/`beacon.*` = transport threads, `vjoy.*` = device client + output engine, `vjoy_install.*` = first-run driver bootstrap, `telemetry.*` = ETS2 shared memory, `console.*` = log + status line, `timer.*` = 100 ms housekeeping), build as above, relaunch consoled. A second bridge instance exits with "busy" while Device 1 is owned — stop the old one first.
+- **Paired changes:** any wire-format change must land in both `net/Protocol.kt` and `bridge-c/protocol.{h,c}` in the same commit, with `PROTOCOL_VERSION`/`PROTO_VER`, magic, and README updated together.
 
 ## Testing instructions
 
@@ -47,7 +47,7 @@ There are **no automated test suites** in this repo. Verification is build + on-
 ## Code style
 
 - **Kotlin/Compose:** no `!!` (use `?.`/`?:`/smart casts); UI state hoisted in `MainActivity` (volatile `DriveControls` in `net/` is the only cross-layer mutable state); pure composables in `ui/` take plain values + callbacks. Network/thread code stays out of composables.
-- **C (bridge):** single file, C11, `-Wall -Wextra` clean. New parsing code must bounds-check shared-memory offsets.
+- **C (bridge):** C11, one purpose per module under `bridge-c/`, `-Wall -Wextra` clean. New parsing code must bounds-check shared-memory offsets.
 - **Commits:** Conventional Commits already in use (`feat:`, `fix:`, `docs:`, `build:`, `ci:`, `chore:`), imperative subject, body explains the *why* for non-obvious changes. Direct-to-`main` is the established workflow; keep commits logically scoped.
 
 ## Build and deployment

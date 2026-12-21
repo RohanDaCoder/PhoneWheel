@@ -109,7 +109,7 @@ Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1 (built-in Kotlin 2.2.10 + Comp
 **C bridge:** `build_bridge.ps1` downloads the pinned vJoy setup (SHA-256 verified), embeds it, and compiles with MinGW gcc. Manual build without the embedded installer:
 
 ```powershell
-& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/phonewheel-bridge.exe bridge-c/main.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
+& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/phonewheel-bridge.exe bridge-c/*.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
 ```
 
 ## Project Structure
@@ -118,17 +118,33 @@ Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1 (built-in Kotlin 2.2.10 + Comp
 android-app/
   app/
     src/main/kotlin/me/rohandacoder/phonewheel/
-      MainActivity.kt
-      net/            Protocol.kt, PhoneWheelClient.kt (isolated transport)
-      profiler/       ProfilerSession.kt (metrics + JSON report)
-      ui/             PanelControls, SteeringWheel, SettingsDialog, ProfilerDialog
+      MainActivity.kt   activity shell + hoisted UI state + wiring
+      Steering.kt       touch steering math (gains, speed-sensitive spring)
+      BitPulses.kt      120 ms vJoy button pulses (indicators, handbrake)
+      net/              Protocol.kt (wire format + button bits), PhoneWheelClient.kt,
+                        DriveControls.kt, TelemetrySnapshot.kt, UpdateClient.kt
+      update/           UpdateController.kt (in-app GitHub-releases updater)
+      profiler/         ProfilerSession.kt (metrics + JSON report)
+      ui/               TruckPanel, CenterPanel, RightPanel, SteeringWheel,
+                        HoldButton, ChipButton, PedalButton, HandbrakeButton,
+                        AppColors, Pressable, SettingsDialog, ProfilerDialog
     src/main/res/     drawable-nodpi/ (wheel + pedal + handbrake textures), drawable/, values/
     build.gradle.kts
   build.gradle.kts
   settings.gradle.kts
   gradle/wrapper/
 bridge-c/
-  main.c            single-file bridge (UDP ingest, beacon, vJoy ioctl, bootstrap)
+  main.c            entry point (CLI args, bootstrap, worker threads)
+  platform.h        shared Win32 feature macros + system includes
+  state.h state.c   shared link state + lock
+  protocol.h protocol.c  GW3T wire format + ingest
+  udp.h udp.c       packet listener thread (HELLO/PONG)
+  beacon.h beacon.c discovery beacon thread
+  vjoy.h vjoy.c     vJoy device client + output engine
+  vjoy_install.h vjoy_install.c  first-run driver bootstrap
+  telemetry.h telemetry.c  ETS2 shared-memory poll
+  console.h console.c  log + live status line
+  timer.h timer.c   100 ms housekeeping tick
   vjoy.rc           embedded installer resource
   vjoy-descriptor.h Device 1 HID descriptor
   vJoy-LICENSE.txt  vJoy MIT notice
