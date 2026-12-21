@@ -20,6 +20,6 @@ Write-Host "Starting C bridge..." -ForegroundColor Green
 if (Test-Path "$root\bridge-c\phonewheel-bridge.exe") {
   & "$root\bridge-c\phonewheel-bridge.exe" @args
 } else {
-  Write-Host "C bridge exe not built. Build it with: gcc -O2 -std=c11 -o bridge-c\phonewheel-bridge.exe bridge-c\main.c -lws2_32 -lm" -ForegroundColor Yellow
+  Write-Host "C bridge exe not built. Build it with: .\build_bridge.ps1" -ForegroundColor Yellow
   exit 1
 }
