@@ -1,7 +1,7 @@
 # PhoneWheel
 
 Phone touch steering wheel for PC games (tested with Euro Truck Simulator 2): the Android app streams steer/throttle/brake/buttons over LAN UDP to a small C bridge, which drives a vJoy virtual joystick (Device 1: X/Z/Rz axes + buttons) that any DirectInput game can use — assign the axes in each game's controls menu. ETS2-specific bits (telemetry speed readout) degrade gracefully elsewhere.
-Android app `me.rohandacoder.gyrowheel` → C bridge (`bridge-c/main.c`, native exe) → ETS2 via vJoy (preferred) or keyboard.
+Android app `me.rohandacoder.gyrowheel` → C bridge (`bridge-c/main.c`, native exe) → vJoy (DirectInput).
 
 ```
 phone ──UDP/TCP (LAN auto-discovery or adb reverse)──> bridge ──LoadLibrary FFI──> vJoy (analog, focus-independent)
