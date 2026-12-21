@@ -68,7 +68,7 @@ Or use the one-click launcher (installs the APK, sets up adb, starts the bridge)
 | Center top | Link status chip, ⚙ settings, F5, PROF (profiler) |
 | Center | Big angle + speed readouts, GAIN (LOOSE/NORMAL/HEAVY steering sensitivity), STREAM toggle |
 | Top-right | CAM 1/2/3, DIP + HORN |
-| Middle-right | Indicators ◀ ⚠ ▶ (hazard = both) — hold to activate (button blinks orange while touch-held; mirrors game state with telemetry); or hold the phone's **volume rocker**: VOL+ = left, VOL− = right (keys consumed while driving) |
+| Middle-right | Indicators ◀ ⚠ ▶ (hazard = both) — tap to toggle (blinks orange while on; one click registers in game); or tap the phone's **volume rocker**: VOL+ = left, VOL− = right (keys consumed while driving; states mirror the game when telemetry is present) |
 | Bottom-right | BRAKE / THROTTLE texture pedals (hold) |
 
 **Settings (⚙):** speed-sensitive hardness toggle, full-lock angle (30–90°), wheel center-Y and wheel-size sliders, reset to defaults.
