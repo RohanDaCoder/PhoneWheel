@@ -54,8 +54,8 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
-          .\build_bridge.ps1 -Out bridge-c\gyrowheel-bridge-ci.exe
-          Copy-Item bridge-c\gyrowheel-bridge-ci.exe "PhoneWheel-bridge-$env:GITHUB_REF_NAME.exe"
+          .\build_bridge.ps1 -Out bridge-c\phonewheel-bridge-ci.exe
+          Copy-Item bridge-c\phonewheel-bridge-ci.exe "PhoneWheel-bridge-$env:GITHUB_REF_NAME.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: PhoneWheel-bridge-exe
@@ -72,6 +72,29 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
+      - name: Generate update manifest
+        run: |
+          python3 - <<'PY'
+          import glob, hashlib, json, os
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = tag[1:] if tag.startswith("v") else tag
+          def asset(pattern):
+              p = glob.glob(pattern, recursive=True)[0]
+              data = open(p, "rb").read()
+              return {"name": os.path.basename(p), "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+          manifest = {
+              "schema_version": 1,
+              "channel": "stable",
+              "version": version,
+              "commit": os.environ["GITHUB_SHA"],
+              "assets": {
+                  "android": asset("release-assets/**/*.apk"),
+                  "windows-x86_64": asset("release-assets/**/*.exe"),
+              },
+          }
+          open("phonewheel_update.json", "w").write(json.dumps(manifest, indent=2))
+          print(json.dumps(manifest, indent=2))
+          PY
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
@@ -80,3 +103,4 @@ jobs:
           files: |
             release-assets/**/*.apk
             release-assets/**/*.exe
+            phonewheel_update.json

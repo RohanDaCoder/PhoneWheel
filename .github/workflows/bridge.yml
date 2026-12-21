@@ -17,15 +17,15 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
-          .\build_bridge.ps1 -Out bridge-c\gyrowheel-bridge-ci.exe
+          .\build_bridge.ps1 -Out bridge-c\phonewheel-bridge-ci.exe
       - name: Smoke check embedded installer extraction
         shell: pwsh
         run: |
-          .\bridge-c\gyrowheel-bridge-ci.exe --extract-vjoy-setup "$env:TEMP\vjoy-setup-check.exe"
+          .\bridge-c\phonewheel-bridge-ci.exe --extract-vjoy-setup "$env:TEMP\vjoy-setup-check.exe"
           $h = (Get-FileHash "$env:TEMP\vjoy-setup-check.exe" -Algorithm SHA256).Hash
           if ($h -ne "EF569A3105CD301B89580F18F60C66B339E95296ACF2C0DFCAF4B4BBF8AB68FE") { throw "extracted installer hash mismatch: $h" }
       - uses: actions/upload-artifact@v4
         with:
           name: PhoneWheel-bridge-exe
-          path: bridge-c/gyrowheel-bridge-ci.exe
+          path: bridge-c/phonewheel-bridge-ci.exe
           if-no-files-found: error

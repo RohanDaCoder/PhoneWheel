@@ -1,4 +1,4 @@
-package me.rohandacoder.gyrowheel.ui
+package me.rohandacoder.phonewheel.ui
 
 import android.graphics.Paint
 import android.graphics.Rect

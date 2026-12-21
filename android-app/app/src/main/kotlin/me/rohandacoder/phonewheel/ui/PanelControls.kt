@@ -1,4 +1,4 @@
-package me.rohandacoder.gyrowheel.ui
+package me.rohandacoder.phonewheel.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.rohandacoder.gyrowheel.R
+import me.rohandacoder.phonewheel.R
 
 /** Palette mirrored from res/values/colors.xml. */
 object AppColors {

@@ -1,4 +1,4 @@
-package me.rohandacoder.gyrowheel.ui
+package me.rohandacoder.phonewheel.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -37,6 +38,11 @@ fun SettingsDialog(
     onMaxDeg: (Float) -> Unit,
     onCenterY: (Float) -> Unit,
     onSize: (Float) -> Unit,
+    updateVersionText: String,
+    updateStatusText: String,
+    updateProgressPct: Int?,
+    updateActionLabel: String?,
+    onUpdateAction: () -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -69,6 +75,16 @@ fun SettingsDialog(
                 SliderRow("Wheel center Y", "${(centerYFrac * 100).roundToInt()}%", centerYFrac * 100f, 80f..130f) { onCenterY(it / 100f) }
                 SliderRow("Wheel size", "${(sizeFrac * 100).roundToInt()}%", sizeFrac * 100f, 35f..80f) { onSize(it / 100f) }
                 Spacer(Modifier.height(16.dp))
+                Text("APP UPDATE", color = AppColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Current: $updateVersionText", color = AppColors.TextSecondary, fontSize = 13.sp)
+                Text(updateStatusText, color = AppColors.TextPrimary, fontSize = 12.sp)
+                if (updateProgressPct != null) {
+                    LinearProgressIndicator(progress = { updateProgressPct / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+                if (updateActionLabel != null) {
+                    TextButton(onClick = onUpdateAction) { Text(updateActionLabel, color = AppColors.Accent) }
+                }
+                Spacer(Modifier.height(8.dp))
                 Row {
                     TextButton(onClick = onReset, modifier = Modifier.weight(1f)) {
                         Text("RESET", color = AppColors.Red)

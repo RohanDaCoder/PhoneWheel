@@ -1,4 +1,4 @@
-package me.rohandacoder.gyrowheel.net
+package me.rohandacoder.phonewheel.net
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -33,10 +33,10 @@ object Protocol {
         return buf.array()
     }
 
-    /** `GYROWHEEL_BRIDGE <port> <mode> <proto> <version>`; missing version => legacy proto 1. */
+    /** `PHONEWHEEL_BRIDGE <port> <mode> <proto> <version>`; missing version => legacy proto 1. */
     fun parseBeacon(msg: String): BeaconInfo? {
         val t = msg.trim().split(Regex("\\s+"))
-        if (t.size < 3 || t[0] != "GYROWHEEL_BRIDGE") return null
+        if (t.size < 3 || t[0] != "PHONEWHEEL_BRIDGE") return null
         return BeaconInfo(
             port = t[1].toIntOrNull() ?: PC_PORT,
             mode = t[2],

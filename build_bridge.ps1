@@ -1,7 +1,7 @@
-# Build gyrowheel-bridge-c.exe with the official vJoy installer embedded.
+# Build phonewheel-bridge.exe with the official vJoy installer embedded.
 # First run on a PC without vJoy: driver install (UAC) + Device 1 config, then normal start.
 param(
-    [string]$Out = (Join-Path $PSScriptRoot 'bridge-c\gyrowheel-bridge-c.exe'),
+    [string]$Out = (Join-Path $PSScriptRoot 'bridge-c\phonewheel-bridge.exe'),
     [switch]$NoInstaller
 )
 $ErrorActionPreference = 'Stop'

@@ -17,15 +17,20 @@ fun requireSigningProperty(name: String): String =
         ?: error("Missing '$name' in ${keystorePropertiesFile.path}")
 
 android {
-    namespace = "me.rohandacoder.gyrowheel"
+    namespace = "me.rohandacoder.phonewheel"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "me.rohandacoder.gyrowheel"
+        applicationId = "me.rohandacoder.phonewheel"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        buildConfigField(
+            "String",
+            "UPDATE_MANIFEST_URL",
+            "\"https://github.com/RohanDaCoder/PhoneWheel/releases/latest/download/phonewheel_update.json\"",
+        )
     }
 
     signingConfigs {
@@ -59,6 +64,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

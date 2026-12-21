@@ -1,6 +1,11 @@
-package me.rohandacoder.gyrowheel
+package me.rohandacoder.phonewheel
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import android.content.SharedPreferences
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -53,31 +58,33 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import me.rohandacoder.gyrowheel.net.DriveControls
-import me.rohandacoder.gyrowheel.net.GyroWheelClient
-import me.rohandacoder.gyrowheel.net.Protocol
-import me.rohandacoder.gyrowheel.profiler.ControlContext
-import me.rohandacoder.gyrowheel.profiler.ProfilerSession
-import me.rohandacoder.gyrowheel.ui.AppColors
-import me.rohandacoder.gyrowheel.ui.BtnStyle
-import me.rohandacoder.gyrowheel.ui.ChipButton
-import me.rohandacoder.gyrowheel.ui.HandbrakeButton
-import me.rohandacoder.gyrowheel.ui.HoldButton
-import me.rohandacoder.gyrowheel.ui.PedalButton
-import me.rohandacoder.gyrowheel.ui.ProfilerDialog
-import me.rohandacoder.gyrowheel.ui.SettingsDialog
-import me.rohandacoder.gyrowheel.ui.SteeringWheel
+import me.rohandacoder.phonewheel.net.DriveControls
+import me.rohandacoder.phonewheel.net.PhoneWheelClient
+import me.rohandacoder.phonewheel.net.Protocol
+import me.rohandacoder.phonewheel.net.UpdateClient
+import me.rohandacoder.phonewheel.net.UpdateManifest
+import me.rohandacoder.phonewheel.profiler.ControlContext
+import me.rohandacoder.phonewheel.profiler.ProfilerSession
+import me.rohandacoder.phonewheel.ui.AppColors
+import me.rohandacoder.phonewheel.ui.BtnStyle
+import me.rohandacoder.phonewheel.ui.ChipButton
+import me.rohandacoder.phonewheel.ui.HandbrakeButton
+import me.rohandacoder.phonewheel.ui.HoldButton
+import me.rohandacoder.phonewheel.ui.PedalButton
+import me.rohandacoder.phonewheel.ui.ProfilerDialog
+import me.rohandacoder.phonewheel.ui.SettingsDialog
+import me.rohandacoder.phonewheel.ui.SteeringWheel
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
 
 /**
  * ETS2 Touch Wheel — touch-only, WiFi-LAN UDP, binary "GW2T" -> C bridge -> vJoy.
- * UI/state lives here; transport is isolated in net/ (see GyroWheelClient).
+ * UI/state lives here; transport is isolated in net/ (see PhoneWheelClient).
  */
 class MainActivity : ComponentActivity() {
     companion object {
-        private const val PREFS = "gyrowheel"
+        private const val PREFS = "phonewheel"
         private const val B_IL = 1
         private const val B_IR = 1 shl 1
         private const val B_HZ = 1 shl 2
@@ -95,7 +102,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val controls = DriveControls()
-    private lateinit var client: GyroWheelClient
+    private lateinit var client: PhoneWheelClient
 
     private var wifiLock: WifiManager.WifiLock? = null
     private var rootView: View? = null
@@ -112,6 +119,14 @@ class MainActivity : ComponentActivity() {
     private var sizeState by mutableFloatStateOf(0.55f)
     private var showSettingsState by mutableStateOf(false)
     private var showProfilerState by mutableStateOf(false)
+    private var updateStatusState by mutableStateOf("Not checked yet")
+    private var updateActionLabelState by mutableStateOf<String?>("Check")
+    private var updateProgressState by mutableStateOf<Int?>(null)
+    private var currentVersionText: String = "?"
+    private var pendingManifest: UpdateManifest? = null
+    private var pendingApk: File? = null
+    private var updateCheckedThisRun: Boolean = false
+    private var updateBusy: Boolean = false
     private lateinit var profilerSession: ProfilerSession
     private var handbrakeOnState by mutableStateOf(false)
     private val hbHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -128,6 +143,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         rootView = window.decorView
+        currentVersionText = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
 
         val p = prefs()
         streamingState = p.getBoolean("streaming", true)
@@ -137,14 +153,14 @@ class MainActivity : ComponentActivity() {
         maxDegState = p.getFloat("maxDeg", 60f)
         gainIdxState = p.getInt("gainIdx", 1)
 
-        client = GyroWheelClient(
+        client = PhoneWheelClient(
             controls = controls,
             maxDegProvider = { maxDegState },
             initialIp = p.getString("ip", "") ?: "",
             initialManual = p.getBoolean("manualIp", false),
             initialStreaming = streamingState,
             onAutoIp = { ip -> prefs().edit().putString("ip", ip).putBoolean("manualIp", false).apply() },
-            log = { msg, e -> Log.e("GyroWheel", msg, e) },
+            log = { msg, e -> Log.e("PhoneWheel", msg, e) },
         )
 
         val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -153,14 +169,14 @@ class MainActivity : ComponentActivity() {
                 val lock = wm.createWifiLock(
                     if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
                     else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-                    "gyrowheel",
+                    "phonewheel",
                 )
                 lock.setReferenceCounted(false)
                 wifiLock = lock
             } catch (ignored: Exception) {
                 wifiLock = null
             }
-            GyroWheelClient.acquireMulticastLock(wm)
+            PhoneWheelClient.acquireMulticastLock(wm)
         }
         client.start()
         profilerSession = ProfilerSession(applicationContext, client) {
@@ -185,7 +201,7 @@ class MainActivity : ComponentActivity() {
                     surface = AppColors.Panel,
                 ),
             ) {
-                GyroWheelApp()
+                PhoneWheelApp()
             }
         }
     }
@@ -212,6 +228,87 @@ class MainActivity : ComponentActivity() {
                 vb.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             }
         } catch (ignored: Exception) { }
+    }
+
+    private fun onUpdateAction() {
+        when {
+            pendingApk != null -> installUpdate()
+            pendingManifest != null -> downloadUpdate()
+            else -> checkForUpdate()
+        }
+    }
+
+    private fun checkForUpdate() {
+        if (updateBusy) return
+        updateBusy = true
+        updateStatusState = "Checking for updates…"
+        updateActionLabelState = null
+        Thread {
+            try {
+                val m = UpdateClient.fetchManifest()
+                if (UpdateClient.isNewer(m.version, currentVersionText)) {
+                    pendingManifest = m
+                    updateStatusState = "Version ${m.version} available (${m.apkSize / 1_000_000} MB)"
+                    updateActionLabelState = "Download"
+                } else {
+                    pendingManifest = null
+                    updateStatusState = "You're up to date ($currentVersionText)"
+                    updateActionLabelState = "Check"
+                }
+            } catch (e: Exception) {
+                updateStatusState = "Couldn't check: ${e.message}"
+                updateActionLabelState = "Check"
+            } finally {
+                updateBusy = false
+            }
+        }.start()
+    }
+
+    private fun downloadUpdate() {
+        val m = pendingManifest ?: return
+        if (updateBusy) return
+        updateBusy = true
+        val dest = File(cacheDir, "updates")
+        updateStatusState = "Downloading ${m.version}…"
+        updateProgressState = 0
+        updateActionLabelState = null
+        Thread {
+            try {
+                val f = UpdateClient.downloadApk(m, dest) { pct -> updateProgressState = pct }
+                pendingApk = f
+                updateStatusState = "Downloaded ${m.version} — ready to install"
+                updateActionLabelState = "Install"
+                updateProgressState = null
+            } catch (e: Exception) {
+                updateStatusState = "Download failed: ${e.message}"
+                updateActionLabelState = "Download"
+                updateProgressState = null
+            } finally {
+                updateBusy = false
+            }
+        }.start()
+    }
+
+    private fun installUpdate() {
+        val f = pendingApk ?: return
+        haptic()
+        if (!packageManager.canRequestPackageInstalls()) {
+            updateStatusState = "Allow installs for PhoneWheel in system settings, then tap Install again"
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (ignored: Exception) { }
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            updateStatusState = "Couldn't open installer: ${e.message}"
+        }
     }
 
     private fun resetAll() {
@@ -273,8 +370,15 @@ class MainActivity : ComponentActivity() {
 
     // ---------------- Compose UI ----------------
     @Composable
-    private fun GyroWheelApp() {
+    private fun PhoneWheelApp() {
         val resumed = resumedState
+
+        LaunchedEffect(Unit) {
+            if (!updateCheckedThisRun) {
+                updateCheckedThisRun = true
+                checkForUpdate()
+            }
+        }
 
         LaunchedEffect(resumed) {
             if (!resumed) return@LaunchedEffect
@@ -381,7 +485,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.padding(end = 4.dp))
                     ChipButton(
-                        "⚙", fontSize = 16.sp, contentDesc = "Open gyro settings and calibration",
+                        "⚙", fontSize = 16.sp, contentDesc = "Open settings",
                         onPress = { haptic(); showSettingsState = true }, onRelease = {},
                     )
                     Spacer(Modifier.padding(end = 4.dp))
@@ -538,6 +642,14 @@ class MainActivity : ComponentActivity() {
                 onSize = {
                     sizeState = it
                     prefs().edit().putFloat("wheelSize", it).apply()
+                },
+                updateVersionText = currentVersionText,
+                updateStatusText = updateStatusState,
+                updateProgressPct = updateProgressState,
+                updateActionLabel = updateActionLabelState,
+                onUpdateAction = {
+                    haptic()
+                    onUpdateAction()
                 },
                 onReset = { resetAll(); showSettingsState = false },
                 onDismiss = { showSettingsState = false },

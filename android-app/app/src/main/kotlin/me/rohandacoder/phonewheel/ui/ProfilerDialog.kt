@@ -1,4 +1,4 @@
-package me.rohandacoder.gyrowheel.ui
+package me.rohandacoder.phonewheel.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.delay
-import me.rohandacoder.gyrowheel.profiler.ProfilerSession
+import me.rohandacoder.phonewheel.profiler.ProfilerSession
 import java.io.File
 import java.util.Locale
 

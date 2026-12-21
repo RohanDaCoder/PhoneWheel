@@ -1,4 +1,4 @@
-package me.rohandacoder.gyrowheel.net
+package me.rohandacoder.phonewheel.net
 
 import android.net.wifi.WifiManager
 import android.os.SystemClock
@@ -11,7 +11,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.locks.LockSupport
 import kotlin.math.roundToInt
 
-/** Mutable drive inputs written by the UI layer, read by [GyroWheelClient]. No UI types. */
+/** Mutable drive inputs written by the UI layer, read by [PhoneWheelClient]. No UI types. */
 class DriveControls {
     @Volatile var angleDeg: Float = 0f
     @Volatile var throttle: Float = 0f
@@ -28,7 +28,7 @@ class DriveControls {
  * Version gate: once the server protocol is known (beacon/HELLO) and does
  * not match [Protocol.PROTOCOL_VERSION], nothing is transmitted.
  */
-class GyroWheelClient(
+class PhoneWheelClient(
     private val controls: DriveControls,
     private val maxDegProvider: () -> Float,
     initialIp: String,
@@ -176,7 +176,7 @@ class GyroWheelClient(
             }
         }
         t.isDaemon = true
-        t.name = "gyrowheel-discovery"
+        t.name = "phonewheel-discovery"
         t.start()
     }
 
@@ -224,7 +224,7 @@ class GyroWheelClient(
             }
         }
         t.isDaemon = true
-        t.name = "gyrowheel-reader"
+        t.name = "phonewheel-reader"
         t.start()
     }
 
@@ -292,7 +292,7 @@ class GyroWheelClient(
             }
         }
         t.isDaemon = true
-        t.name = "gyrowheel-sender"
+        t.name = "phonewheel-sender"
         t.start()
         sendThread = t
     }
@@ -302,12 +302,12 @@ class GyroWheelClient(
         fun acquireMulticastLock(wm: WifiManager?) {
             try {
                 if (wm != null) {
-                    val ml = wm.createMulticastLock("gyrowheel-disc")
+                    val ml = wm.createMulticastLock("phonewheel-disc")
                     ml.setReferenceCounted(false)
                     ml.acquire()
                 }
             } catch (ignored: Exception) {
-                Log.d("GyroWheel", "multicast lock unavailable", ignored)
+                Log.d("PhoneWheel", "multicast lock unavailable", ignored)
             }
         }
     }

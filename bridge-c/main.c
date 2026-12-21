@@ -2,8 +2,8 @@
  * ETS2 Touch Wheel bridge — touch-only, WiFi-LAN UDP, vJoy-only.
  * phone --UDP 42424 (binary "GW1T")--> this --> vJoy device 1 | beacon 42425
  * Build: .\build_bridge.ps1  (embeds the official vJoy installer for first-run driver setup)
- *   or: gcc -O2 -std=c11 -Wall -Wextra -o bridge-c/gyrowheel-bridge-c.exe bridge-c/main.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
- * Usage: bridge-c/gyrowheel-bridge-c.exe [--console]
+ *   or: gcc -O2 -std=c11 -Wall -Wextra -o bridge-c/phonewheel-bridge.exe bridge-c/main.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
+ * Usage: bridge-c/phonewheel-bridge.exe [--console]
  *        first run on a PC without vJoy installs the signed driver (UAC prompt), then runs.
  */
 #define WIN32_LEAN_AND_MEAN
@@ -222,7 +222,7 @@ static DWORD WINAPI beacon_thread(LPVOID unused) {
     char buf[128], m[64];
     ULONGLONG last = 0;
     for (;;) {
-        int l = snprintf(m, sizeof m, "GYROWHEEL_BRIDGE %d VJOY %d %s", PORT, PROTO_VER, BRIDGE_VER);
+        int l = snprintf(m, sizeof m, "PHONEWHEEL_BRIDGE %d VJOY %d %s", PORT, PROTO_VER, BRIDGE_VER);
         ULONGLONG now = GetTickCount64();
         if (now - last >= 1000) { last = now; sendto(s, m, l, 0, (struct sockaddr *)&bc, sizeof bc); }
         struct sockaddr_in from; int fl = sizeof from;
@@ -473,7 +473,7 @@ static int extract_installer_w(const wchar_t *outpath, wchar_t *actual, DWORD ac
     if (outpath && *outpath) { wcsncpy(path, outpath, MAX_PATH - 1); path[MAX_PATH - 1] = 0; }
     else {
         if (!GetTempPathW(MAX_PATH, path)) return -1;
-        wcscat(path, L"gyrowheel-vjoy-setup.exe");
+        wcscat(path, L"phonewheel-vjoy-setup.exe");
     }
     HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE) return -1;
@@ -529,7 +529,7 @@ static int vjoy_do_install(void) {                /* elevated child: install + c
     if (extract_installer_w(NULL, setup, MAX_PATH) != 0) return 1;
     wchar_t logp[MAX_PATH];
     GetTempPathW(MAX_PATH, logp);
-    wcscat(logp, L"gyrowheel-vjoy-setup.log");
+    wcscat(logp, L"phonewheel-vjoy-setup.log");
     wchar_t cmd[MAX_PATH * 3];
     swprintf(cmd, MAX_PATH * 3, L"\"%s\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=\"%s\"", setup, logp);
     STARTUPINFOW si;

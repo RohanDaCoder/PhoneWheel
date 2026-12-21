@@ -1,4 +1,4 @@
-package me.rohandacoder.gyrowheel.profiler
+package me.rohandacoder.phonewheel.profiler
 
 import android.app.ActivityManager
 import android.content.Context
@@ -10,8 +10,8 @@ import android.os.Process
 import android.os.SystemClock
 import android.view.FrameMetrics
 import android.view.Window
-import me.rohandacoder.gyrowheel.net.GyroWheelClient
-import me.rohandacoder.gyrowheel.net.Protocol
+import me.rohandacoder.phonewheel.net.PhoneWheelClient
+import me.rohandacoder.phonewheel.net.Protocol
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -66,7 +66,7 @@ data class HistoryEvent(
 /** Explicit Start/Stop sampling session. All accumulation happens only while recording. */
 class ProfilerSession(
     context: Context,
-    private val client: GyroWheelClient,
+    private val client: PhoneWheelClient,
     private val controlsProvider: () -> ControlContext,
 ) {
     private val appCtx: Context = context.applicationContext

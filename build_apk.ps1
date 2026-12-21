@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $gradleProject = Join-Path $root 'android-app'
 $apkOut = Join-Path $gradleProject 'app\build\outputs\apk\release\app-release.apk'
-$apkRoot = Join-Path $root 'ETS2GyroWheel.apk'
+$apkRoot = Join-Path $root 'PhoneWheel.apk'
 
 Push-Location $gradleProject
 try {

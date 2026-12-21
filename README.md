@@ -35,22 +35,22 @@ flowchart LR
     V --> G["Any DirectInput game<br/>(ETS2 tested)"]
 ```
 
-Phone and bridge speak **protocol v2** and exchange versions in the beacon (`GYROWHEEL_BRIDGE 42424 VJOY 2 1.0`), in HELLO replies, and in every packet. Only matching versions can play: mismatches show `INCOMPATIBLE` on the phone and are dropped by the bridge with no vJoy output.
+Phone and bridge speak **protocol v2** and exchange versions in the beacon (`PHONEWHEEL_BRIDGE 42424 VJOY 2 1.0`), in HELLO replies, and in every packet. Only matching versions can play: mismatches show `INCOMPATIBLE` on the phone and are dropped by the bridge with no vJoy output.
 
 ## Quick Start
 
 ```powershell
 # 1. Build both artifacts (from the repo root)
-.\build_apk.ps1        # signed release APK -> ETS2GyroWheel.apk
+.\build_apk.ps1        # signed release APK -> PhoneWheel.apk
 .\build_bridge.ps1     # bridge exe (embeds the official signed vJoy installer)
 
 # 2. Start the bridge (first run on a PC without vJoy installs the driver:
 #    accept the one UAC prompt; a reboot may be required)
-.\bridge-c\gyrowheel-bridge-c.exe --console
+.\bridge-c\phonewheel-bridge.exe --console
 
 # 3. Install and open the app on your phone (same LAN as the PC)
-adb install -r ETS2GyroWheel.apk
-# open "Gyro Wheel", then press STREAM — the phone auto-discovers the bridge
+adb install -r PhoneWheel.apk
+# open "PhoneWheel", then press STREAM — the phone auto-discovers the bridge
 ```
 
 Or use the one-click launcher (installs the APK, sets up adb, starts the bridge):
@@ -100,7 +100,7 @@ Tap **PROF** in the header to open the profiler: press **START**, drive as usual
 **Android client (Kotlin + Jetpack Compose):** requires JDK 17+ and Android SDK 36. The SDK is located via `ANDROID_SDK_ROOT` or untracked `android-app/local.properties`. Release signing reads `android-app/keystore.properties` (copy `android-app/keystore.properties.example` and fill in local values; gitignored). Signing key lives in `signing/release.keystore` (gitignored - back it up with its password; losing either requires uninstalling before reinstalling with a new key).
 
 ```powershell
-.\build_apk.ps1   # Gradle release build + copy to ETS2GyroWheel.apk + signature check
+.\build_apk.ps1   # Gradle release build + copy to PhoneWheel.apk + signature check
 ```
 
 Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1 (built-in Kotlin 2.2.10 + Compose compiler), compileSdk 36, minSdk 26, targetSdk 34.
@@ -108,7 +108,7 @@ Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1 (built-in Kotlin 2.2.10 + Comp
 **C bridge:** `build_bridge.ps1` downloads the pinned vJoy setup (SHA-256 verified), embeds it, and compiles with MinGW gcc. Manual build without the embedded installer:
 
 ```powershell
-& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/gyrowheel-bridge-c.exe bridge-c/main.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
+& "C:\Program Files\mingw64\bin\gcc.exe" -O2 -std=c11 -Wall -Wextra -o bridge-c/phonewheel-bridge.exe bridge-c/main.c -lws2_32 -lm -lsetupapi -lhid -ladvapi32 -lshell32
 ```
 
 ## Project Structure
@@ -116,9 +116,9 @@ Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1 (built-in Kotlin 2.2.10 + Comp
 ```
 android-app/
   app/
-    src/main/kotlin/me/rohandacoder/gyrowheel/
+    src/main/kotlin/me/rohandacoder/phonewheel/
       MainActivity.kt
-      net/            Protocol.kt, GyroWheelClient.kt (isolated transport)
+      net/            Protocol.kt, PhoneWheelClient.kt (isolated transport)
       profiler/       ProfilerSession.kt (metrics + JSON report)
       ui/             PanelControls, SteeringWheel, SettingsDialog, ProfilerDialog
     src/main/res/     drawable-nodpi/ (wheel + pedal + handbrake textures), drawable/, values/
@@ -136,7 +136,7 @@ signing/            debug.keystore (gitignored, local only)
 build_apk.ps1       Android release build
 build_bridge.ps1    Bridge build (pinned vJoy setup embed + gcc)
 run.ps1             One-click: install/launch app + start bridge
-ETS2GyroWheel.apk   Prebuilt signed release APK
+PhoneWheel.apk   Prebuilt signed release APK
 LICENSE             Apache License 2.0
 NOTICE              Attribution notice
 README.md

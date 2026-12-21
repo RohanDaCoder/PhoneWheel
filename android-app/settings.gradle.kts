@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ETS2GyroWheel"
+rootProject.name = "PhoneWheel"
 include(":app")
