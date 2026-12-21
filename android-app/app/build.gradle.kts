@@ -24,8 +24,8 @@ android {
         applicationId = "me.rohandacoder.phonewheel"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
