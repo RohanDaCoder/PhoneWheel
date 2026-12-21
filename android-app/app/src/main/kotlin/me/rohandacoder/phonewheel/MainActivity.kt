@@ -13,7 +13,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.os.VibratorManager
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -61,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import me.rohandacoder.phonewheel.net.DriveControls
 import me.rohandacoder.phonewheel.net.PhoneWheelClient
@@ -120,7 +118,6 @@ class MainActivity : ComponentActivity() {
     private var streamingState by mutableStateOf(true)
     private var ilHeldState by mutableStateOf(false)
     private var irHeldState by mutableStateOf(false)
-    private var hzHeldState by mutableStateOf(false)
     private var gainIdxState by mutableIntStateOf(1)
     private var maxDegState by mutableFloatStateOf(60f)
     private var autoHardnessState by mutableStateOf(true)
@@ -140,22 +137,6 @@ class MainActivity : ComponentActivity() {
     private var handbrakeOnState by mutableStateOf(false)
     private val hbHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val hbClear = Runnable { pressBit(B_HB, false) }
-    private val indHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val indClears = HashMap<Int, Runnable>()
-
-    /** Indicators register a single 120 ms vJoy click per tap; the blinking is visual-only (latched UI state). */
-    private fun pulseIndicator(bit: Int) {
-        controls.btnMask = controls.btnMask or bit
-        controls.kick()
-        val clear = indClears.getOrPut(bit) {
-            Runnable {
-                controls.btnMask = controls.btnMask and bit.inv()
-                controls.kick()
-            }
-        }
-        indHandler.removeCallbacks(clear)
-        indHandler.postDelayed(clear, 120)
-    }
     private var readoutState by mutableStateOf("+0.0°")
     private var readoutColorState by mutableStateOf(AppColors.Accent)
     private var speedState by mutableIntStateOf(0)
@@ -249,11 +230,7 @@ class MainActivity : ComponentActivity() {
 
     private fun buzz(ms: Long) {
         try {
-            val vb: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
-                getSystemService(VibratorManager::class.java)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
+            val vb = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             if (vb?.hasVibrator() == true) {
                 vb.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             }
@@ -354,8 +331,6 @@ class MainActivity : ComponentActivity() {
         controls.btnMask = 0
         hbHandler.removeCallbacks(hbClear)
         handbrakeOnState = false
-        ilHeldState = false; irHeldState = false; hzHeldState = false
-        indClears.values.forEach { indHandler.removeCallbacks(it) }
         controls.angleDeg = 0f
         client.requestFlush()
         buzz(60)
@@ -364,7 +339,7 @@ class MainActivity : ComponentActivity() {
     private fun immersive() {
         val w: Window = window
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowCompat.setDecorFitsSystemWindows(w, false)
+            w.setDecorFitsSystemWindows(false)
             val c = w.insetsController
             if (c != null) {
                 c.hide(WindowInsets.Type.systemBars())
@@ -404,10 +379,6 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun PhoneWheelApp() {
         val resumed = resumedState
-        val tel = telState
-        val ilDisplay = if (tel.available) (tel.flags and Protocol.TF_IL) != 0 else ilHeldState
-        val irDisplay = if (tel.available) (tel.flags and Protocol.TF_IR) != 0 else irHeldState
-        val hzDisplay = if (tel.available) ilDisplay && irDisplay else hzHeldState
 
         LaunchedEffect(Unit) {
             if (!updateCheckedThisRun) {
@@ -642,23 +613,20 @@ class MainActivity : ComponentActivity() {
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_left, contentDesc = "Left indicator, hold",
-                        externalPressed = ilDisplay,
-                        blinking = ilDisplay,
-                        onPress = { ilHeldState = !ilHeldState; pulseIndicator(B_IL); haptic() }, onRelease = {},
+                        externalPressed = ilHeldState || (telState.available && (telState.flags and Protocol.TF_IL) != 0),
+                        onPress = { pressBit(B_IL, true); haptic() }, onRelease = { pressBit(B_IL, false) },
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_hazard, contentDesc = "Hazard warning lights, hold",
-                        externalPressed = hzDisplay,
-                        blinking = hzDisplay,
-                        onPress = { hzHeldState = !hzHeldState; pulseIndicator(B_HZ); haptic() }, onRelease = {},
+                        externalPressed = telState.available && (telState.flags and Protocol.TF_IL) != 0 && (telState.flags and Protocol.TF_IR) != 0,
+                        onPress = { pressBit(B_HZ, true); haptic() }, onRelease = { pressBit(B_HZ, false) },
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_right, contentDesc = "Right indicator, hold",
-                        externalPressed = irDisplay,
-                        blinking = irDisplay,
-                        onPress = { irHeldState = !irHeldState; pulseIndicator(B_IR); haptic() }, onRelease = {},
+                        externalPressed = irHeldState || (telState.available && (telState.flags and Protocol.TF_IR) != 0),
+                        onPress = { pressBit(B_IR, true); haptic() }, onRelease = { pressBit(B_IR, false) },
                     )
                 }
                 Row(
@@ -755,6 +723,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pressBit(bit: Int, down: Boolean) {
+        when (bit) {
+            B_IL -> ilHeldState = down
+            B_IR -> irHeldState = down
+        }
         controls.btnMask = if (down) controls.btnMask or bit else controls.btnMask and bit.inv()
         controls.kick()
     }
@@ -768,15 +740,8 @@ class MainActivity : ComponentActivity() {
             else -> return super.dispatchKeyEvent(event)
         }
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
-                when (bit) {
-                    B_IL -> ilHeldState = !ilHeldState
-                    B_IR -> irHeldState = !irHeldState
-                }
-                pulseIndicator(bit)
-                haptic()
-            }
-            KeyEvent.ACTION_UP -> Unit // latched: releasing the rocker keeps the toggled state
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) { pressBit(bit, true); haptic() }
+            KeyEvent.ACTION_UP -> pressBit(bit, false)
         }
         return true
     }

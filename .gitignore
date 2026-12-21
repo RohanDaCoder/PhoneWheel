@@ -1,16 +1,36 @@
+# Build outputs
 build/
+.gradle/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Android local config & signing secrets (never commit signing material)
+local.properties
+keystore.properties
+*.keystore
+*.jks
 signing/
+.env
+
+# Bridge build artifacts (rebuild via build_bridge.ps1)
 bridge-c/*.exe
+bridge-c/vjoy.res
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local scratch
 node_modules/
 __pycache__/
+*.pyc
+*.class
 *.idsig
 *.log
 *.err
-*.png
-*.class
 .superpowers/
-android-app/keystore.properties
-android-app/local.properties
-android-app/.gradle/
-android-app/.kotlin/
-bridge-c/vjoy.res
+TEMP_ASSETS/
