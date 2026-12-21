@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import me.rohandacoder.phonewheel.net.DriveControls
 import me.rohandacoder.phonewheel.net.PhoneWheelClient
@@ -230,7 +232,11 @@ class MainActivity : ComponentActivity() {
 
     private fun buzz(ms: Long) {
         try {
-            val vb = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            val vb: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
+                getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
             if (vb?.hasVibrator() == true) {
                 vb.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             }
@@ -339,7 +345,7 @@ class MainActivity : ComponentActivity() {
     private fun immersive() {
         val w: Window = window
         if (Build.VERSION.SDK_INT >= 30) {
-            w.setDecorFitsSystemWindows(false)
+            WindowCompat.setDecorFitsSystemWindows(w, false)
             val c = w.insetsController
             if (c != null) {
                 c.hide(WindowInsets.Type.systemBars())
@@ -379,6 +385,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun PhoneWheelApp() {
         val resumed = resumedState
+        val tel = telState
+        val ilDisplay = if (tel.available) (tel.flags and Protocol.TF_IL) != 0 else ilHeldState
+        val irDisplay = if (tel.available) (tel.flags and Protocol.TF_IR) != 0 else irHeldState
+        val hzDisplay = tel.available && ilDisplay && irDisplay
 
         LaunchedEffect(Unit) {
             if (!updateCheckedThisRun) {
@@ -614,18 +624,21 @@ class MainActivity : ComponentActivity() {
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_left, contentDesc = "Left indicator, hold",
                         externalPressed = ilHeldState || (telState.available && (telState.flags and Protocol.TF_IL) != 0),
+                        blinking = ilDisplay,
                         onPress = { pressBit(B_IL, true); haptic() }, onRelease = { pressBit(B_IL, false) },
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_hazard, contentDesc = "Hazard warning lights, hold",
                         externalPressed = telState.available && (telState.flags and Protocol.TF_IL) != 0 && (telState.flags and Protocol.TF_IR) != 0,
+                        blinking = hzDisplay,
                         onPress = { pressBit(B_HZ, true); haptic() }, onRelease = { pressBit(B_HZ, false) },
                     )
                     HoldButton(
                         "", Modifier.weight(1f).fillMaxHeight(),
                         iconRes = R.drawable.ic_indicator_right, contentDesc = "Right indicator, hold",
                         externalPressed = irHeldState || (telState.available && (telState.flags and Protocol.TF_IR) != 0),
+                        blinking = irDisplay,
                         onPress = { pressBit(B_IR, true); haptic() }, onRelease = { pressBit(B_IR, false) },
                     )
                 }

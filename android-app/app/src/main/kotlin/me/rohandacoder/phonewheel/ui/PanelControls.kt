@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import me.rohandacoder.phonewheel.R
 
 /** Palette mirrored from res/values/colors.xml. */
@@ -79,18 +81,27 @@ fun HoldButton(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     contentDesc: String? = null,
     externalPressed: Boolean = false,
+    blinking: Boolean = false,
     onPress: () -> Unit,
     onRelease: () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
     val effectivePressed = pressed || externalPressed
-    val bg = when (style) {
-        BtnStyle.Normal -> if (effectivePressed) AppColors.BtnPressed else AppColors.Btn
-        BtnStyle.Primary -> if (effectivePressed) AppColors.PrimaryBtnPressed else AppColors.PrimaryBtn
-        BtnStyle.Danger -> if (effectivePressed) AppColors.Red else AppColors.RedDark
+    var blinkOn by remember { mutableStateOf(true) }
+    LaunchedEffect(blinking) {
+        blinkOn = true
+        while (blinking) { delay(450); blinkOn = !blinkOn }
+    }
+    val showBlink = blinking && effectivePressed && blinkOn
+    val bg = when {
+        showBlink -> AppColors.BtnPressed
+        style == BtnStyle.Normal -> if (effectivePressed) AppColors.BtnPressed else AppColors.Btn
+        style == BtnStyle.Primary -> if (effectivePressed) AppColors.PrimaryBtnPressed else AppColors.PrimaryBtn
+        else -> if (effectivePressed) AppColors.Red else AppColors.RedDark
     }
     val fg = if (style == BtnStyle.Normal) AppColors.TextPrimary else Color.White
-    val borderColor = if (effectivePressed && style == BtnStyle.Normal) AppColors.Accent else AppColors.PanelStroke
+    val borderColor = if (showBlink) AppColors.Amber
+        else if (effectivePressed && style == BtnStyle.Normal) AppColors.Accent else AppColors.PanelStroke
     Box(
         modifier
             .clip(RoundedCornerShape(10.dp))
@@ -103,11 +114,11 @@ fun HoldButton(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (iconRes != null) {
-                Icon(painterResource(iconRes), null, tint = iconTint, modifier = Modifier.size(18.dp))
+                Icon(painterResource(iconRes), null, tint = if (showBlink) AppColors.Amber else iconTint, modifier = Modifier.size(18.dp))
                 if (text.isNotEmpty()) Spacer(Modifier.width(6.dp))
             }
             if (text.isNotEmpty()) {
-                Text(text, color = fg, fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(text, color = if (showBlink) AppColors.Amber else fg, fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
     }
