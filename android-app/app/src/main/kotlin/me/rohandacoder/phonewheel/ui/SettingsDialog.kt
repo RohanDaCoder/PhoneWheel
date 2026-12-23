@@ -28,12 +28,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlin.math.roundToInt
 
+/** Settings dialog + HUD overlay toggle. */
 @Composable
 fun SettingsDialog(
     autoHardness: Boolean,
     maxDeg: Float,
     centerYFrac: Float,
     sizeFrac: Float,
+    hudEnabled: Boolean,
+    onHudEnabled: (Boolean) -> Unit,
     onAutoHardness: (Boolean) -> Unit,
     onMaxDeg: (Float) -> Unit,
     onCenterY: (Float) -> Unit,
@@ -74,6 +77,22 @@ fun SettingsDialog(
                 SliderRow("Full-lock angle", "${maxDeg.roundToInt()}°", maxDeg, 30f..90f, onMaxDeg)
                 SliderRow("Wheel center Y", "${(centerYFrac * 100).roundToInt()}%", centerYFrac * 100f, 80f..130f) { onCenterY(it / 100f) }
                 SliderRow("Wheel size", "${(sizeFrac * 100).roundToInt()}%", sizeFrac * 100f, 35f..80f) { onSize(it / 100f) }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Custom HUD overlay", color = AppColors.TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = hudEnabled,
+                        onCheckedChange = onHudEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AppColors.Accent,
+                            checkedTrackColor = AppColors.AccentDark,
+                        ),
+                    )
+                }
+                Text(
+                    "Use the HUD chip in the center panel to edit the overlay.",
+                    color = AppColors.TextSecondary, fontSize = 12.sp,
+                )
                 Spacer(Modifier.height(16.dp))
                 Text("APP UPDATE", color = AppColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("Current: $updateVersionText", color = AppColors.TextSecondary, fontSize = 13.sp)

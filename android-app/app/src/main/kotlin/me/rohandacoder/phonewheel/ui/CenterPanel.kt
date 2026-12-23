@@ -31,7 +31,8 @@ import me.rohandacoder.phonewheel.net.Protocol
 import me.rohandacoder.phonewheel.net.TelemetrySnapshot
 import java.util.Locale
 
-/** Center column: link bar, angle/speed readouts, telemetry strip, gain/stream row. */
+/** Center column: link bar, HUD chip, angle/speed readouts (hidden when the custom
+ *  HUD overlay is enabled), telemetry strip, gain/stream row. */
 @Composable
 fun CenterPanel(
     linkText: String,
@@ -42,6 +43,8 @@ fun CenterPanel(
     tel: TelemetrySnapshot,
     gainLabel: String,
     streaming: Boolean,
+    hudEnabled: Boolean,
+    onHudEditorPress: () -> Unit,
     onSettingsPress: () -> Unit,
     onF5Press: () -> Unit,
     onF5Release: () -> Unit,
@@ -81,34 +84,41 @@ fun CenterPanel(
                 "PROF", contentDesc = "Open profiler",
                 onPress = onProfilerPress, onRelease = {},
             )
+            Spacer(Modifier.padding(end = 4.dp))
+            ChipButton(
+                "HUD", contentDesc = "Open HUD editor",
+                onPress = onHudEditorPress, onRelease = {},
+            )
             Spacer(Modifier.weight(1f))
         }
 
         Spacer(Modifier.weight(1f))
-        Text(
-            readoutText, Modifier.fillMaxWidth(),
-            color = readoutColor, fontSize = 46.sp, fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
-        )
-        Text(
-            "$speedKmh km/h", Modifier.fillMaxWidth(),
-            color = AppColors.TextPrimary, fontSize = 17.sp,
-            fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
-        )
-        if (tel.available) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TelChip(R.drawable.ic_engine, "ENG", (tel.flags and Protocol.TF_ENGINE) != 0)
-                TelChip(R.drawable.ic_light, "LIGHT", (tel.flags and (Protocol.TF_LIGHT_PARK or Protocol.TF_LIGHT_LOW or Protocol.TF_LIGHT_HIGH)) != 0)
-                TelChip(R.drawable.ic_wiper, "WIPER", (tel.flags and Protocol.TF_WIPER) != 0)
-                Text(
-                    "FUEL ${tel.fuelL.toInt()}/${tel.fuelCap.toInt()}L · ${String.format(Locale.US, "%.1f", tel.fuelCons)} L/100km · NAV ${String.format(Locale.US, "%.1f", tel.routeM / 1000f)} km",
-                    Modifier.padding(start = 8.dp),
-                    color = AppColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                )
+        if (!hudEnabled) {
+            Text(
+                readoutText, Modifier.fillMaxWidth(),
+                color = readoutColor, fontSize = 46.sp, fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
+            )
+            Text(
+                "$speedKmh km/h", Modifier.fillMaxWidth(),
+                color = AppColors.TextPrimary, fontSize = 17.sp,
+                fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
+            )
+            if (tel.available) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TelChip(R.drawable.ic_engine, "ENG", (tel.flags and Protocol.TF_ENGINE) != 0)
+                    TelChip(R.drawable.ic_light, "LIGHT", (tel.flags and (Protocol.TF_LIGHT_PARK or Protocol.TF_LIGHT_LOW or Protocol.TF_LIGHT_HIGH)) != 0)
+                    TelChip(R.drawable.ic_wiper, "WIPER", (tel.flags and Protocol.TF_WIPER) != 0)
+                    Text(
+                        "FUEL ${tel.fuelL.toInt()}/${tel.fuelCap.toInt()}L · ${String.format(Locale.US, "%.1f", tel.fuelCons)} L/100km · NAV ${String.format(Locale.US, "%.1f", tel.routeM / 1000f)} km",
+                        Modifier.padding(start = 8.dp),
+                        color = AppColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                    )
+                }
             }
         }
         Spacer(Modifier.weight(1f))

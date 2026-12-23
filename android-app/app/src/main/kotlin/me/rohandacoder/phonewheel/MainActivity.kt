@@ -2,6 +2,7 @@ package me.rohandacoder.phonewheel
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
@@ -19,7 +20,9 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,11 +43,17 @@ import me.rohandacoder.phonewheel.net.DriveControls
 import me.rohandacoder.phonewheel.net.PhoneWheelClient
 import me.rohandacoder.phonewheel.net.Protocol
 import me.rohandacoder.phonewheel.net.TelemetrySnapshot
+import me.rohandacoder.phonewheel.hud.HudConfig
+import me.rohandacoder.phonewheel.hud.HudData
+import me.rohandacoder.phonewheel.hud.HudStore
+import me.rohandacoder.phonewheel.hud.defaultHudConfig
 import me.rohandacoder.phonewheel.profiler.ControlContext
 import me.rohandacoder.phonewheel.profiler.ProfilerSession
 import me.rohandacoder.phonewheel.update.UpdateController
 import me.rohandacoder.phonewheel.ui.AppColors
 import me.rohandacoder.phonewheel.ui.CenterPanel
+import me.rohandacoder.phonewheel.ui.HudEditorDialog
+import me.rohandacoder.phonewheel.ui.HudOverlay
 import me.rohandacoder.phonewheel.ui.ProfilerDialog
 import me.rohandacoder.phonewheel.ui.RightPanel
 import me.rohandacoder.phonewheel.ui.SettingsDialog
@@ -67,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var client: PhoneWheelClient
     private lateinit var updateController: UpdateController
     private lateinit var profilerSession: ProfilerSession
+    private lateinit var hudStore: HudStore
     private val pulses = BitPulses(controls)
 
     private var wifiLock: WifiManager.WifiLock? = null
@@ -97,6 +107,39 @@ class MainActivity : ComponentActivity() {
     private var blinkClockState by mutableStateOf(true)
     private var currentVersionText: String = "?"
 
+    // HUD state (config edited live by the editor; data built per frame by the ticker)
+    private var hudConfigState by mutableStateOf(defaultHudConfig())
+    private var hudEnabledState by mutableStateOf(true)
+    private var showHudEditorState by mutableStateOf(false)
+    private var hudEditorMsgState by mutableStateOf<String?>(null)
+    private var hudDataState by mutableStateOf(HudData.ZERO)
+
+    // SAF pickers for HUD layout JSON files (registered before onStart as required).
+    private val hudExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        if (uri != null && ::hudStore.isInitialized) {
+            val err = hudStore.exportTo(uri, hudConfigState)
+            hudEditorMsgState = err ?: "exported ${uri.lastPathSegment ?: "file"}"
+        }
+    }
+    private val hudImportLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null && ::hudStore.isInitialized) {
+            val res = hudStore.importFrom(uri)
+            val cfg = res.config
+            if (cfg != null) {
+                hudConfigState = cfg
+                hudStore.saveActive(cfg)
+                hudEditorMsgState = "imported \"${cfg.name}\"" +
+                    (if (res.skipped > 0) " (${res.skipped} elements skipped)" else "")
+            } else {
+                hudEditorMsgState = res.error ?: "import failed"
+            }
+        }
+    }
+
     private fun prefs(): SharedPreferences = getSharedPreferences(PREFS, MODE_PRIVATE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +156,10 @@ class MainActivity : ComponentActivity() {
         sizeState = p.getFloat("wheelSize", 0.55f)
         maxDegState = p.getFloat("maxDeg", 60f)
         gainIdxState = p.getInt("gainIdx", 1)
+
+        hudStore = HudStore(this)
+        hudConfigState = hudStore.loadActive()
+        hudEnabledState = hudStore.loadEnabled()
 
         client = PhoneWheelClient(
             controls = controls,
@@ -193,6 +240,10 @@ class MainActivity : ComponentActivity() {
         sizeState = 0.55f
         maxDegState = 60f
         gainIdxState = 1
+        hudConfigState = defaultHudConfig()
+        hudEnabledState = true
+        hudStore.saveActive(hudConfigState)
+        hudStore.saveEnabled(true)
         client.resetTarget()
         controls.throttle = 0f
         controls.brake = 0f
@@ -291,13 +342,15 @@ class MainActivity : ComponentActivity() {
                     speedState = client.speedKmh
                     updateLinkUi()
                 }
+                hudDataState = hudSnapshot()
                 delay(16)
             }
         }
 
-        Row(
-            Modifier.fillMaxSize().background(AppColors.Bg).padding(10.dp),
-        ) {
+        Box(Modifier.fillMaxSize().background(AppColors.Bg)) {
+            Row(
+                Modifier.fillMaxSize().padding(10.dp),
+            ) {
             // ===== LEFT: truck functions =====
             TruckPanel(
                 handbrakeLatched = if (telState.available) (telState.flags and Protocol.TF_PARK) != 0 else handbrakeOnState,
@@ -348,6 +401,8 @@ class MainActivity : ComponentActivity() {
                     client.updateStreaming(streamingState)
                     profilerSession.logEvent(if (streamingState) "stream_on" else "stream_off", "")
                 },
+                hudEnabled = hudEnabledState,
+                onHudEditorPress = { haptic(); showHudEditorState = true },
                 modifier = Modifier.weight(1.85f),
             )
 
@@ -375,6 +430,12 @@ class MainActivity : ComponentActivity() {
                 onThrottleRelease = { controls.throttle = 0f; controls.kick() },
                 modifier = Modifier.weight(1.15f),
             )
+            }
+
+            // Custom HUD overlay: floats over every panel, consumes no touch input.
+            if (hudEnabledState) {
+                HudOverlay(config = hudConfigState, data = hudDataState, modifier = Modifier.fillMaxSize())
+            }
         }
 
         if (showSettingsState) {
@@ -383,6 +444,11 @@ class MainActivity : ComponentActivity() {
                 maxDeg = maxDegState,
                 centerYFrac = centerYState,
                 sizeFrac = sizeState,
+                hudEnabled = hudEnabledState,
+                onHudEnabled = {
+                    hudEnabledState = it
+                    hudStore.saveEnabled(it)
+                },
                 onAutoHardness = {
                     autoHardnessState = it
                     prefs().edit().putBoolean("autoHardness", it).apply()
@@ -420,10 +486,63 @@ class MainActivity : ComponentActivity() {
                 onDismiss = { showProfilerState = false },
             )
         }
+
+        if (showHudEditorState) {
+            HudEditorDialog(
+                config = hudConfigState,
+                store = hudStore,
+                message = hudEditorMsgState,
+                onChange = { cfg: HudConfig ->
+                    hudConfigState = cfg
+                    hudStore.saveActive(cfg)
+                },
+                onExport = {
+                    val safe = hudConfigState.name.replace(Regex("[^A-Za-z0-9._-]"), "-")
+                    hudExportLauncher.launch("phonewheel-hud-$safe.json")
+                },
+                onImport = { hudImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onReset = {
+                    hudConfigState = defaultHudConfig()
+                    hudStore.saveActive(hudConfigState)
+                },
+                onDismiss = { showHudEditorState = false },
+            )
+        }
     }
 
     private fun activeButtonNames(): List<String> =
         Protocol.BUTTON_NAMES.filter { controls.btnMask and it.second != 0 }.map { it.first }
+
+    /** One frame of HUD data: link telemetry when available, local latch/state fallbacks
+     *  (same semantics the classic strip uses). Read by the drive overlay each tick. */
+    private fun hudSnapshot(): HudData {
+        val tel = telState
+        val flags = tel.flags
+        val available = tel.available
+        val il = if (available) (flags and Protocol.TF_IL) != 0 else ilHeldState
+        val ir = if (available) (flags and Protocol.TF_IR) != 0 else irHeldState
+        return HudData(
+            angleDeg = controls.angleDeg,
+            speedKmh = client.speedKmh,
+            telAvailable = available,
+            fuelL = tel.fuelL,
+            fuelCap = tel.fuelCap,
+            fuelCons = tel.fuelCons,
+            routeM = tel.routeM,
+            throttle = controls.throttle,
+            brake = controls.brake,
+            parkOn = if (available) (flags and Protocol.TF_PARK) != 0 else handbrakeOnState,
+            ilOn = il,
+            irOn = ir,
+            hzOn = if (available) il && ir else hzHeldState,
+            ilPhase = if (available) (flags and Protocol.TF_IL_PHASE) != 0 else blinkClockState,
+            irPhase = if (available) (flags and Protocol.TF_IR_PHASE) != 0 else blinkClockState,
+            engineOn = available && (flags and Protocol.TF_ENGINE) != 0,
+            lightsOn = available && (flags and (Protocol.TF_LIGHT_PARK or Protocol.TF_LIGHT_LOW or Protocol.TF_LIGHT_HIGH)) != 0,
+            highBeamOn = available && (flags and Protocol.TF_LIGHT_HIGH) != 0,
+            wiperOn = available && (flags and Protocol.TF_WIPER) != 0,
+        )
+    }
 
     private fun pressBit(bit: Int, down: Boolean) {
         controls.btnMask = if (down) controls.btnMask or bit else controls.btnMask and bit.inv()
