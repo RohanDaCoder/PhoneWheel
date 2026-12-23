@@ -157,13 +157,18 @@ static int get_hello(SOCKET s, const Bin *pkt, char *out, size_t cap) {
     return 0;
 }
 
-static int expect_events(scs_input_event_callback_t cb, scs_context_t ctx, const uint32_t flags,
+/* Drive one frame exactly like the game: the FIRST call carries the frame
+ * flags (first_in_frame [+ first_after_activation]); subsequent calls in
+ * the same frame come with no flags; the frame ends at not_found. */
+static int expect_events(scs_input_event_callback_t cb, scs_context_t ctx, const uint32_t frame_flags,
                          int max_events, scs_input_event_t *events) {
     int n = 0;
+    uint32_t flags = frame_flags;
     for (;;) {
         scs_input_event_t ev;
         memset(&ev, 0, sizeof ev);
         if (cb(&ev, flags, ctx) != SCS_RESULT_ok) break;
+        flags = 0;
         if (n < max_events) events[n] = ev;
         n++;
         if (n > 64) break;
@@ -174,6 +179,18 @@ static int expect_events(scs_input_event_callback_t cb, scs_context_t ctx, const
 static const char *input_name(const scs_input_event_t *ev) {
     return g_have_device && ev->input_index < g_device.input_count
         ? g_device.inputs[ev->input_index].name : "?";
+}
+
+static void dump_events(const scs_input_event_t *ev, const int n) {
+    for (int i = 0; i < n && i < 20; i++) {
+        const scs_value_type_t t =
+            g_have_device && ev[i].input_index < g_device.input_count
+                ? g_device.inputs[ev[i].input_index].value_type : SCS_VALUE_TYPE_INVALID;
+        char val[32];
+        if (t == SCS_VALUE_TYPE_float) snprintf(val, sizeof val, "%.3f", ev[i].value_float.value);
+        else snprintf(val, sizeof val, "%u", (unsigned)ev[i].value_bool.value);
+        printf("  ev[%d] %s = %s\n", i, input_name(&ev[i]), val);
+    }
 }
 
 /* ---- test cycle (order: telemetry first, or input first) ---- */
@@ -323,6 +340,7 @@ static void run_cycle(HMODULE dll, const char *order_name, int telemetry_first) 
                                   SCS_INPUT_EVENT_CALLBACK_FLAG_first_after_activation,
                               64, ev);
         check(n == 14, "resync frame emits 14 events");
+        if (n != 14) dump_events(ev, n);
         float steer = 0, thr = 0, brk = 0;
         int lblinker = 0, parkingbrake = 0;
         for (int i = 0; i < n && i < 64; i++) {
@@ -370,6 +388,7 @@ static void run_cycle(HMODULE dll, const char *order_name, int telemetry_first) 
                 neutral_ok = 0;
         }
         check(neutral_ok, "stale link releases axes and buttons (300 ms failsafe)");
+        if (!neutral_ok) dump_events(ev, n);
     }
 
     closesocket(s);
