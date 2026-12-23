@@ -1,11 +1,10 @@
-/* Glue between the shared bridge-c modules and the SCS plugin runtime:
- * backend identity, the no-op push hooks for the pull-model input path,
- * console logging redirected into the game log, and log storage. */
+/* Glue between the shared link modules and the SCS plugin runtime:
+ * backend identity, console logging redirected into the game log, and log
+ * storage. */
 #include "platform.h"
 #include "scssdk.h"
 #include "scs_logging.h"
-#include "console.h"   /* logmsg declaration (definition lives here for the DLL) */
-#include "vjoy.h"      /* apply_locked / release_locked declarations */
+#include "log.h"      /* logmsg declaration (definition lives here for the DLL) */
 
 namespace scs_logging {
 
@@ -48,11 +47,3 @@ extern "C" void logmsg(const char *fmt, ...) {
 /* Backend token advertised in the HELLO/beacon text (see protocol.h).
  * The phone validates only the protocol number, never this token. */
 const char *BRIDGE_MODE = "SCS";
-
-/* The SCS input API pulls state once per frame through the registered event
- * callback, so there is no push-style output engine in the DLL: ingest()
- * calls these under the lock and the next frame's callback picks the state
- * up. The 300 ms link failsafe lives in the callback (stale link reports
- * neutral targets). */
-void apply_locked(void) {}
-void release_locked(void) {}

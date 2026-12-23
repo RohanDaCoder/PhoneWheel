@@ -1,6 +1,6 @@
 /* Direct SCS telemetry subscriptions replacing the shared-memory poller.
  *
- * Implements the tel_* globals declared in bridge-c/telemetry.h with the
+ * Implements the tel_* globals declared in link/telemetry.h with the
  * same names, types and flag meanings, so udp.c's HELLO composition is
  * unchanged. Channel names, types and units are verified against the SDK
  * 1.17 headers — see the mapping table in the design doc. */
@@ -13,7 +13,7 @@
 
 #include <string.h>
 
-/* Definitions for the declarations in bridge-c/telemetry.h. */
+/* Definitions for the declarations in link/telemetry.h. */
 volatile LONG tel_available = 0, tel_flags = 0;
 volatile LONG speed_kmh = 0;
 volatile float tel_fuel = 0, tel_fuelcap = 0, tel_fuelcons = 0, tel_route_m = 0;
@@ -35,7 +35,7 @@ struct ChannelReg {
     uint32_t flag;       /* TF_* bit for SLOT_FLAG */
 };
 
-/* TF_* bit numbers mirror bridge-c/telemetry.h. blinkerLeftOn/RightOn are
+/* TF_* bit numbers mirror link/telemetry.h. blinkerLeftOn/RightOn are
  * the logical (steady) channels, ...Active the lamp-phase channels — the
  * documented SDK semantics (see design doc for the legacy-name note). */
 const ChannelReg kRegs[] = {

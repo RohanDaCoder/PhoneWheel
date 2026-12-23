@@ -15,8 +15,8 @@ $gxx = if ($env:GXX_EXE) { $env:GXX_EXE }
        else { 'C:\Program Files\mingw64\bin\g++.exe' }
 $build = Join-Path $root 'plugin-c\build'
 New-Item -ItemType Directory -Force -Path $build | Out-Null
-$inc = @('-Ibridge-c', '-Iplugin-c', '-Iplugin-c/scs-sdk/include')
-$cSrc = @('bridge-c\state.c', 'bridge-c\protocol.c', 'bridge-c\udp.c', 'bridge-c\beacon.c')
+$inc = @('-Iplugin-c\link', '-Iplugin-c', '-Iplugin-c/scs-sdk/include')
+$cSrc = @('plugin-c\link\state.c', 'plugin-c\link\protocol.c', 'plugin-c\link\udp.c', 'plugin-c\link\beacon.c')
 $cppSrc = @('plugin-c\plugin_main.cpp', 'plugin-c\input_device.cpp', 'plugin-c\telemetry_sub.cpp', 'plugin-c\bridge_glue.cpp')
 
 $objs = @()

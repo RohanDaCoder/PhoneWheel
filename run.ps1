@@ -1,4 +1,6 @@
-# One-click: phone app (me.rohandacoder.phonewheel) + adb reverse + C bridge
+# One-click dev launcher: install + launch the phone app, then start the game.
+# There is no PC-side executable anymore — the SCS plugin DLL (built by
+# build_plugin.ps1) runs inside ETS2/ATS itself.
 $ErrorActionPreference = 'Continue'
 $root = $PSScriptRoot
 
@@ -10,16 +12,12 @@ if (-not $dev) {
 }
 Write-Host "Phone: $dev" -ForegroundColor Green
 
-if (-not (Test-Path "$root\PhoneWheel.apk")) { & "$root\build_apk.ps1" }
-adb install -r "$root\PhoneWheel.apk" | Select-Object -Last 1
-adb reverse tcp:42424 tcp:42424 | Out-Null
+$apk = Join-Path $root 'android-app\app\build\outputs\apk\release\app-release.apk'
+if (-not (Test-Path $apk)) { & "$root\build_apk.ps1" }
+adb install -r $apk | Select-Object -Last 1
 adb shell am force-stop me.rohandacoder.phonewheel
 adb shell am start -n me.rohandacoder.phonewheel/.MainActivity | Out-Null
 
-Write-Host "Starting C bridge..." -ForegroundColor Green
-if (Test-Path "$root\bridge-c\phonewheel-bridge.exe") {
-  & "$root\bridge-c\phonewheel-bridge.exe" @args
-} else {
-  Write-Host "C bridge exe not built. Build it with: .\build_bridge.ps1" -ForegroundColor Yellow
-  exit 1
-}
+Write-Host "App launched on the phone." -ForegroundColor Green
+Write-Host "Start ETS2/ATS now (phonewheel-scs.dll must be in <game>\bin\win_x64\plugins)." -ForegroundColor Cyan
+Write-Host "Phone and PC must be on the same LAN; press STREAM in the app."

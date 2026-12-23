@@ -393,9 +393,9 @@ static void run_cycle(HMODULE dll, const char *order_name, int telemetry_first) 
 
     closesocket(s);
 
-    /* 5. version gate: wrong packet gets no HELLO */
-    /* (checked implicitly by protocol.c's fail-closed logic; the ingest unit
-     * is shared with the vJoy bridge and covered by its smoke test) */
+    /* 5. version gate: wrong packet gets no HELLO
+     * (checked implicitly by protocol.c's fail-closed logic; the ingest
+     * unit is also exercised by the resync/change/failsafe frames above) */
 
     /* 6. shutdown (reverse of init order within the cycle) */
     if (telemetry_first) {

@@ -15,9 +15,10 @@ signing/
 .env
 *.apk
 
-# Bridge build artifacts (rebuild via build_bridge.ps1)
-bridge-c/*.exe
-bridge-c/vjoy.res
+# Plugin build artifacts (rebuild via build_plugin.ps1)
+plugin-c/build/
+plugin-c/*.dll
+plugin-c/*.exe
 
 # IDE / OS
 .idea/
@@ -35,4 +36,3 @@ __pycache__/
 *.err
 .superpowers/
 TEMP_ASSETS/
-plugin-c/*.dll
