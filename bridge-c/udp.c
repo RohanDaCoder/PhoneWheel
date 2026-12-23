@@ -21,7 +21,10 @@ DWORD WINAPI udp_thread(LPVOID unused) {
     ULONGLONG hello = 0;
     for (;;) {
         WSAPOLLFD pfd = { s, POLLIN, 0 };
-        if (WSAPoll(&pfd, 1, -1) <= 0) continue;
+        if (WSAPoll(&pfd, 1, 250) <= 0) {
+            if (pw_stop) break;                      /* plugin shutdown: wake even without traffic */
+            continue;
+        }
         int n = 0; struct sockaddr_in from; int fl = sizeof from;
         for (;;) {                                  /* drain to newest: latest state wins */
             struct sockaddr_in f2; int fl2 = sizeof f2;
@@ -29,7 +32,7 @@ DWORD WINAPI udp_thread(LPVOID unused) {
             if (k <= 0) break;
             n = k; from = f2; fl = fl2;
         }
-        if (n <= 0) continue;
+        if (n <= 0) { if (pw_stop) break; continue; }
         buf[n] = 0;
         char ip[46]; inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
         EnterCriticalSection(&lock);
@@ -41,10 +44,12 @@ DWORD WINAPI udp_thread(LPVOID unused) {
         ULONGLONG now = GetTickCount64();
         if (now - hello > 900) {
             hello = now;
-            int l = snprintf(m, sizeof m, "HELLO VJOY %ld %d %s %ld %ld %.0f %.0f %.2f %.0f\n", speed_kmh, PROTO_VER, BRIDGE_VER, tel_available, tel_flags, (double)tel_fuel, (double)tel_fuelcap, (double)tel_fuelcons, (double)tel_route_m);
+            int l = snprintf(m, sizeof m, "HELLO %s %ld %d %s %ld %ld %.0f %.0f %.2f %.0f\n", BRIDGE_MODE, speed_kmh, PROTO_VER, BRIDGE_VER, tel_available, tel_flags, (double)tel_fuel, (double)tel_fuelcap, (double)tel_fuelcons, (double)tel_route_m);
             sendto(s, m, l, 0, (struct sockaddr *)&from, fl);
         }
         int l = pong(a, m, sizeof m);
         if (l) sendto(s, m, l, 0, (struct sockaddr *)&from, fl);
     }
+    closesocket(s);
+    return 0;
 }

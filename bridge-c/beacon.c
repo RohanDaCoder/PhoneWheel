@@ -19,11 +19,14 @@ DWORD WINAPI beacon_thread(LPVOID unused) {
     char buf[128], m[64];
     ULONGLONG last = 0;
     for (;;) {
-        int l = snprintf(m, sizeof m, "PHONEWHEEL_BRIDGE %d VJOY %d %s", PORT, PROTO_VER, BRIDGE_VER);
+        if (pw_stop) break;                          /* plugin shutdown */
+        int l = snprintf(m, sizeof m, "PHONEWHEEL_BRIDGE %d %s %d %s", PORT, BRIDGE_MODE, PROTO_VER, BRIDGE_VER);
         ULONGLONG now = GetTickCount64();
         if (now - last >= 1000) { last = now; sendto(s, m, l, 0, (struct sockaddr *)&bc, sizeof bc); }
         struct sockaddr_in from; int fl = sizeof from;
         int n = recvfrom(s, buf, sizeof buf - 1, 0, (struct sockaddr *)&from, &fl);
         if (n >= 8 && !memcmp(buf, "DISCOVER", 8)) sendto(s, m, l, 0, (struct sockaddr *)&from, fl);
     }
+    closesocket(s);
+    return 0;
 }

@@ -32,6 +32,9 @@ _Static_assert(sizeof(JoyPosV3) == 124, "JOYSTICK_POSITION_V3 layout");
 
 static const UCHAR BTN_ID[B_COUNT] = {2, 3, 9, 4, 5, 6, 1, 7, 8, 10, 11};
 static HANDLE vj_dev = INVALID_HANDLE_VALUE;
+
+/* Backend token advertised in the HELLO/beacon text (see protocol.h). */
+const char *BRIDGE_MODE = "VJOY";
 static JoyPosV3 vj_pos;
 static unsigned btn_sent;
 static int ax_sent[3] = {-1, -1, -1};

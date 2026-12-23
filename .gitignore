@@ -34,3 +34,4 @@ __pycache__/
 *.err
 .superpowers/
 TEMP_ASSETS/
+plugin-c/*.dll
