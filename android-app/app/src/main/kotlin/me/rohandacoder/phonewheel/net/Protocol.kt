@@ -16,7 +16,7 @@ object Protocol {
     const val PC_PORT = 42424
     const val BEACON_PORT = 42425
     const val PKT_LEN = 36
-    // Telemetry flags (mirror of bridge TF bits from SimTelemetryETS2 rev5 subset)
+    // Telemetry flags (mirror of the plugin's TF bits; meanings frozen since the rev5 era)
     const val TF_PARK = 1
     const val TF_IL = 2
     const val TF_IR = 4
@@ -41,7 +41,7 @@ object Protocol {
     const val B_HB = 1 shl 9
     const val B_F5 = 1 shl 10
 
-    /** Display names in bit order (matches the bridge BTN_NAME table). */
+    /** Display names in bit order (matches the plugin's B_* button bits). */
     val BUTTON_NAMES: List<Pair<String, Int>> = listOf(
         "il" to B_IL, "ir" to B_IR, "hz" to B_HZ, "horn" to B_HORN,
         "lights" to B_LIGHTS, "dip" to B_DIP, "cam1" to B_CAM1, "cam2" to B_CAM2,

@@ -53,7 +53,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * PhoneWheel — touch-only, WiFi-LAN UDP, binary "GW3T" -> C bridge -> vJoy.
+ * PhoneWheel — touch-only, WiFi-LAN UDP, binary "GW3T" -> SCS game plugin.
  * Activity shell + hoisted UI state and wiring; transport is isolated in net/
  * (PhoneWheelClient), panels in ui/, steering math in Steering, button pulses
  * in BitPulses, the update flow in update/UpdateController.

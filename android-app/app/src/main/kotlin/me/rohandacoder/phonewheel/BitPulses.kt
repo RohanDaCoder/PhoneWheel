@@ -5,7 +5,7 @@ import android.os.Looper
 import me.rohandacoder.phonewheel.net.DriveControls
 
 /**
- * Registers a single 120 ms vJoy click per tap: set the button bit, then
+ * Registers a single 120 ms in-game click per tap: set the button bit, then
  * schedule its clear on the main looper. Re-tapping cancels and re-arms the
  * clear. Used by the indicators and the parking-brake pulse (identical
  * pattern, one implementation).

@@ -1,14 +1,15 @@
 # PhoneWheel SCS plugin (`phonewheel-scs.dll`)
 
 Native Euro Truck Simulator 2 / American Truck Simulator plugin for
-PhoneWheel: registers the phone as a **semantical input device** through the
-official SCS Input SDK (no vJoy, no key binding needed) and subscribes to
-the telemetry channels the phone displays **directly** (no shared-memory
-plugin). The GW3T v3 UDP link, ports 42424/42425, HELLO/PONG and the
-telemetry flag meanings are identical to the standalone bridge — the
-existing Android app works unchanged.
+PhoneWheel — and the **only** PC component: it hosts the entire GW3T link
+(UDP listener, discovery beacon, HELLO/PONG, 300 ms failsafe) inside the
+game process. It registers the phone as a **semantical input device** through
+the official SCS Input SDK (no key binding needed) and subscribes to the
+telemetry channels the phone displays **directly** (no shared-memory
+plugin). Install = copy the DLL + install the Android app.
 
-Design and API research: `docs/superpowers/specs/2026-12-23-scs-sdk-plugin-design.md`.
+Design and API research: `docs/superpowers/specs/2026-12-23-scs-sdk-plugin-design.md`;
+vJoy removal / merge / lock-free pull: `docs/superpowers/specs/2026-12-23-vjoy-removal-single-dll-design.md`.
 
 ## Install (ETS2)
 
@@ -25,8 +26,8 @@ Design and API research: `docs/superpowers/specs/2026-12-23-scs-sdk-plugin-desig
    binds ports 42424/42425. Use the phone app as usual — it auto-discovers
    the plugin (`HELLO SCS ...`).
 
-Do **not** run the standalone bridge exe at the same time on the same PC —
-only one of them can own UDP 42424.
+Nothing else runs on the PC: no bridge executable, no vJoy driver, no
+console window. (Only one game instance can own UDP 42424 at a time.)
 
 ## What the game gets
 
@@ -45,8 +46,7 @@ only one of them can own UDP 42424.
 | F5 | `quicksave` | bool |
 
 These map to the game's own semantical mixes (verified against
-`controls.sii`), so no in-game binding is required — the same functions the
-vJoy README table assigned to buttons now work with zero configuration.
+`controls.sii`), so no in-game binding is required.
 
 Telemetry subscribed: `truck.speed` (→ km/h), `truck.brake.parking`,
 `truck.lblinker`/`truck.rblinker` (indicator engaged),
@@ -56,6 +56,16 @@ Telemetry subscribed: `truck.speed` (→ km/h), `truck.brake.parking`,
 `truck.fuel.consumption.average` (converted L/km → L/100km),
 `truck.navigation.distance` (remaining route meters), plus the
 `fuel.capacity` attribute from the truck configuration event.
+
+## Threading
+
+- **Game main thread:** all SDK calls, the per-frame input pull (lock-free
+  seqlock snapshot — never waits on the workers), telemetry callbacks.
+- **UDP worker** (HIGHEST priority): GW3T ingest + HELLO/PONG; the only
+  writer of the link state.
+- **Beacon worker:** discovery broadcast/unicast.
+- Background threads never call SDK functions; all game interaction happens
+  inside the entry points and callbacks the game invokes on its main thread.
 
 ## Build
 
@@ -73,13 +83,15 @@ Or with make: `make -f plugin-c/Makefile && make -f plugin-c/Makefile test`.
 ```
 plugin-c/
   plugin_main.cpp      SCS entry points + refcounted worker runtime (UDP/beacon threads)
-  input_device.cpp     semantical input device + per-frame pull callback (300 ms failsafe)
+  input_device.cpp     semantical input device + per-frame pull callback (lock-free snapshot)
   telemetry_sub.cpp    channel + configuration subscriptions (tel_* globals)
-  bridge_glue.cpp      BRIDGE_MODE="SCS", no-op output hooks, logmsg → game log
+  bridge_glue.cpp      BRIDGE_MODE="SCS", logmsg → game log
   scs_logging.h        game-log function storage
   input_device.h telemetry_sub.h   internal interfaces
   phonewheel-scs.def   exported entry points
   test_mock.cpp        game-free smoke test (mock params + real GW3T/HELLO round trip)
+  link/                GW3T link runtime (platform, state+seqlock, protocol,
+                       udp, beacon, telemetry globals, logmsg, util)
   scs-sdk/             vendored SCS SDK 1.17 headers (see scs-sdk/README.md)
   Makefile
 ```

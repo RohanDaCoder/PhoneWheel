@@ -1,6 +1,6 @@
 package me.rohandacoder.phonewheel.net
 
-/** ETS2 telemetry subset synced from the bridge (SimTelemetryETS2 rev5). */
+/** ETS2/ATS telemetry subset synced from the game via HELLO (SCS plugin subscriptions). */
 data class TelemetrySnapshot(
     val available: Boolean,
     val flags: Int,
