@@ -1,6 +1,6 @@
 #include "state.h"
 
-InState in = { .ts = -1, .last_ts = -1, .ip = "-" };
+InState in = { 0, 0, 0, 0, 0, -1, -1, 0, 0, "-" };
 volatile LONG fatal;
 volatile LONG pw_stop;
 

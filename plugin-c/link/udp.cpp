@@ -13,7 +13,7 @@ DWORD WINAPI udp_thread(LPVOID unused) {
     BOOL off = FALSE; DWORD br;
     WSAIoctl(s, SIO_UDP_CONNRESET, &off, sizeof off, NULL, 0, &br, NULL, NULL);
     u_long nb = 1; ioctlsocket(s, FIONBIO, &nb);
-    struct sockaddr_in a = {0};
+    struct sockaddr_in a = {};
     a.sin_family = AF_INET; a.sin_addr.s_addr = INADDR_ANY; a.sin_port = htons(PORT);
     if (bind(s, (struct sockaddr *)&a, sizeof a)) { logmsg("[udp] bind failed"); fatal = 1; return 1; }
     logmsg("[udp] listening 0.0.0.0:%d", PORT);

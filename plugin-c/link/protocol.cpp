@@ -31,7 +31,7 @@ Ack ingest(const char *s, int n) {
         in.rtt = b.rtt;
         in.seen = GetTickCount64();
         in.pkts++;
-        a = (Ack){1, in.ts, in.pkts};
+        a = Ack{1, in.ts, in.pkts};
     }
     in_write_end();
     return a;

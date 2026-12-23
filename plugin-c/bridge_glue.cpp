@@ -34,8 +34,8 @@ void writef(scs_log_type_t type, const char *fmt, ...) {
 
 } // namespace scs_logging
 
-/* Console log of the shared C modules, redirected into the game log. */
-extern "C" void logmsg(const char *fmt, ...) {
+/* Log of the shared link modules, redirected into the game log. */
+void logmsg(const char *fmt, ...) {
     char message[480];
     va_list ap;
     va_start(ap, fmt);

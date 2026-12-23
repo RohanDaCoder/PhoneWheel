@@ -10,11 +10,11 @@ DWORD WINAPI beacon_thread(LPVOID unused) {
     setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&yes, sizeof yes);
     DWORD tv = 200;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof tv);
-    struct sockaddr_in a = {0};
+    struct sockaddr_in a = {};
     a.sin_family = AF_INET; a.sin_addr.s_addr = INADDR_ANY; a.sin_port = htons(BEACON_PORT);
     if (bind(s, (struct sockaddr *)&a, sizeof a)) { logmsg("[beacon] bind failed"); fatal = 1; return 1; }
     logmsg("[beacon] udp/%d discovery", BEACON_PORT);
-    struct sockaddr_in bc = {0};
+    struct sockaddr_in bc = {};
     bc.sin_family = AF_INET; bc.sin_addr.s_addr = INADDR_BROADCAST; bc.sin_port = htons(BEACON_PORT);
     char buf[128], m[64];
     ULONGLONG last = 0;

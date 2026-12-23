@@ -12,10 +12,6 @@
 #define PHONEWHEEL_STATE_H
 #include "platform.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef struct {
     double steer, thr, brk;
     unsigned btn;
@@ -36,7 +32,4 @@ void in_write_begin(void);
 void in_write_end(void);
 /* Lock-free consistent copy of the link state (game main thread). */
 InState in_snapshot(void);
-#ifdef __cplusplus
-}
-#endif
 #endif /* PHONEWHEEL_STATE_H */

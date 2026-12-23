@@ -69,7 +69,7 @@ Telemetry subscribed: `truck.speed` (→ km/h), `truck.brake.parking`,
 
 ## Build
 
-From the repository root (MinGW-w64 gcc + g++, e.g. MSYS2 UCRT64):
+From the repository root (MinGW-w64 g++, e.g. MSYS2 UCRT64):
 
 ```powershell
 .\build_plugin.ps1          # builds plugin-c\phonewheel-scs.dll + runs the mock smoke test

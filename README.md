@@ -102,7 +102,7 @@ Tap **PROF** in the header to open the profiler: press **START**, drive as usual
 
 Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1 (built-in Kotlin 2.2.10 + Compose compiler), compileSdk 36, minSdk 26, targetSdk 34.
 
-**SCS plugin:** `build_plugin.ps1` compiles the C link modules plus the C++ plugin sources with MinGW g++ and runs the mock smoke test (game-free: mocks both `scs_*_init` registration tables, feeds channel/config values, sends real GW3T packets and checks the HELLO reply, the input event callback behavior and a full re-init cycle). Manual equivalent: `make -f plugin-c/Makefile && make -f plugin-c/Makefile test`.
+**SCS plugin:** `build_plugin.ps1` compiles the C++17 plugin sources with MinGW g++ and runs the mock smoke test (game-free: mocks both `scs_*_init` registration tables, feeds channel/config values, sends real GW3T packets and checks the HELLO reply, the input event callback behavior and a full re-init cycle). Manual equivalent: `make -f plugin-c/Makefile && make -f plugin-c/Makefile test`.
 
 ## Project Structure
 
@@ -133,12 +133,12 @@ plugin-c/
   scs_logging.h        game-log function storage
   input_device.h telemetry_sub.h   internal interfaces
   test_mock.cpp        game-free smoke test (mock params + GW3T/HELLO round trip)
-  link/                the GW3T link runtime shared by the whole DLL:
+  link/                the GW3T link runtime shared by the whole DLL (all C++17):
     platform.h           system includes + Win32 macros
-    state.h state.c      link snapshot + seqlock publication
-    protocol.h protocol.c  GW3T wire format + ingest
-    udp.h udp.c          packet listener thread (HELLO/PONG)
-    beacon.h beacon.c    discovery beacon thread
+    state.h state.cpp    link snapshot + seqlock publication
+    protocol.h protocol.cpp  GW3T wire format + ingest
+    udp.h udp.cpp        packet listener thread (HELLO/PONG)
+    beacon.h beacon.cpp  discovery beacon thread
     telemetry.h          tel_* global declarations
     log.h                logmsg hook (→ game log)
     util.h               clamp helpers

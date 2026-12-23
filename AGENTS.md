@@ -5,7 +5,7 @@
 PhoneWheel turns an Android phone into a steer/pedal/button controller for PC games (tested with Euro Truck Simulator 2):
 
 - **Android app** (`android-app/`, Kotlin + Jetpack Compose, package `me.rohandacoder.phonewheel`): touch steering wheel, texture pedals/buttons, UDP client (`net/`), in-app profiler, GitHub-releases updater.
-- **SCS plugin** (`plugin-c/`, C++17 + C link modules → `phonewheel-scs.dll`): the **only** PC component — it hosts the whole GW3T link inside the game process. Registers a semantical input device (`steering`, `aforward`, `abackward` + 11 button mixes, verified against controls.sii) via the SCS Input SDK and subscribes to 14 telemetry channels + the `fuel.capacity` config event directly — no vJoy, no bridge exe, no shared-memory plugin. Loads from `<game>\bin\win_x64\plugins`. Vendored SDK 1.17 headers in `plugin-c/scs-sdk/` (SCS MIT-style license must stay with them).
+- **SCS plugin** (`plugin-c/`, C++17 → `phonewheel-scs.dll`): the **only** PC component — it hosts the whole GW3T link inside the game process. Registers a semantical input device (`steering`, `aforward`, `abackward` + 11 button mixes, verified against controls.sii) via the SCS Input SDK and subscribes to 14 telemetry channels + the `fuel.capacity` config event directly — no vJoy, no bridge exe, no shared-memory plugin. Loads from `<game>\bin\win_x64\plugins`. Vendored SDK 1.17 headers in `plugin-c/scs-sdk/` (SCS MIT-style license must stay with them).
 - **Protocol v3** (matched pair required): magic `GW3T`, 36-byte little-endian packet (`seq | ts_ms | steer thr brk | btnMask | rtt | flags | proto`), versioned beacon (`PHONEWHEEL_BRIDGE <port> SCS 3 1.0`, UDP/42425) and HELLO/PONG replies on UDP/42424. Mismatches fail closed: phone shows `INCOMPATIBLE`, the plugin drops packets with no output. The mode token is display-only on the phone.
 
 ## Setup commands
@@ -16,7 +16,7 @@ PhoneWheel turns an Android phone into a steer/pedal/button controller for PC ga
 #   (storeFile/keyAlias/passwords; keystore itself lives in gitignored signing/)
 
 .\build_apk.ps1          # signed release APK (output: android-app\app\build\outputs\apk\release\, gitignored)
-.\build_plugin.ps1       # SCS plugin DLL -> plugin-c\phonewheel-scs.dll + mock smoke test (gcc + g++ needed)
+.\build_plugin.ps1       # SCS plugin DLL -> plugin-c\phonewheel-scs.dll + mock smoke test (g++ needed)
 .\run.ps1                # dev helper: install APK via adb + launch app, then you start the game
 ```
 
@@ -29,8 +29,8 @@ make -f plugin-c/Makefile          # or: .\build_plugin.ps1 -SkipTest
 ## Development workflow
 
 - **Android:** edit Kotlin under `android-app/app/src/main/kotlin/me/rohandacoder/phonewheel/` (`MainActivity.kt` = activity shell + hoisted state + wiring, `Steering.kt`/`BitPulses.kt` = steering math + button pulses, `ui/` = panels + Compose components, `net/` = transport + protocol, `update/` = in-app updater, `profiler/` = metrics + JSON). Rebuild with `.\build_apk.ps1` (output: `android-app\app\build\outputs\apk\release\app-release.apk`, gitignored — APKs are never committed), install with `android install --apks=<that path> --device=<serial>` (resolve serial from `adb devices` at run time — ports/IPs change).
-- **SCS plugin:** edit the modules under `plugin-c/` (`plugin_main.cpp` = SCS entry points + refcounted UDP/beacon runtime, `input_device.cpp` = semantical device + pull callback, `telemetry_sub.cpp` = channel subscriptions, `bridge_glue.cpp` = backend glue) and the C link modules under `plugin-c/link/` (one purpose per file: `platform.h` = system includes, `state.*` = link snapshot + seqlock, `protocol.*` = GW3T ingest, `udp.*`/`beacon.*` = transport threads, `telemetry.h` = tel_* globals, `log.h` = logmsg hook, `util.h` = helpers). The C files compile as C11 (gcc) into the DLL and are included from C++17 TUs (g++): keep `__cplusplus` guards in their headers, use `static_assert`/`_Static_assert` bilingual asserts, no C++-only constructs in .c files. The SDK headers are C++-only (member-function ancestors) — never include them from .c. Build with `build_plugin.ps1`; verify with the mock test (`test_mock.exe`, game-free) before pushing.
-- **Paired changes:** any wire-format change must land in both `net/Protocol.kt` and `plugin-c/link/protocol.{h,c}` in the same commit, with `PROTOCOL_VERSION`/`PROTO_VER`, magic, and README updated together.
+- **SCS plugin:** edit the modules under `plugin-c/` (`plugin_main.cpp` = SCS entry points + refcounted UDP/beacon runtime, `input_device.cpp` = semantical device + pull callback, `telemetry_sub.cpp` = channel subscriptions, `bridge_glue.cpp` = backend glue) and the link modules under `plugin-c/link/` (one purpose per file, all C++17: `platform.h` = system includes, `state.*` = link snapshot + seqlock, `protocol.*` = GW3T ingest, `udp.*`/`beacon.*` = transport threads, `telemetry.h` = tel_* globals, `log.h` = logmsg hook, `util.h` = helpers). Build with `build_plugin.ps1`; verify with the mock test (`test_mock.exe`, game-free) before pushing.
+- **Paired changes:** any wire-format change must land in both `net/Protocol.kt` and `plugin-c/link/protocol.{h,cpp}` in the same commit, with `PROTOCOL_VERSION`/`PROTO_VER`, magic, and README updated together.
 
 ## Testing instructions
 
@@ -46,8 +46,7 @@ There are **no automated test suites** in this repo. Verification is build + on-
 ## Code style
 
 - **Kotlin/Compose:** no `!!` (use `?.`/`?:`/smart casts); UI state hoisted in `MainActivity` (volatile `DriveControls` in `net/` is the only cross-layer mutable state); pure composables in `ui/` take plain values + callbacks. Network/thread code stays out of composables.
-- **C (link modules):** C11, one purpose per module under `plugin-c/link/`, `-Wall -Wextra` clean; the UDP worker is the only writer of the link state (seqlock publication, game-thread reads via `in_snapshot()`).
-- **C++ (plugin):** C++17, `-Wall -Wextra` clean, no exceptions escaping SCS callbacks (no throwing constructs at all), background threads never call SDK functions — all game interaction happens inside the init/shutdown/callback functions the game invokes on its main thread.
+- **C++ (plugin):** C++17 across the whole DLL, `-Wall -Wextra` clean, no exceptions escaping SCS callbacks (no throwing constructs at all), background threads never call SDK functions — all game interaction happens inside the init/shutdown/callback functions the game invokes on its main thread. The UDP worker is the only writer of the link state (seqlock publication, game-thread reads via `in_snapshot()`).
 - **Commits:** Conventional Commits already in use (`feat:`, `fix:`, `docs:`, `build:`, `ci:`, `chore:`), imperative subject, body explains the *why* for non-obvious changes. Direct-to-`main` is the established workflow; keep commits logically scoped.
 
 ## Build and deployment
