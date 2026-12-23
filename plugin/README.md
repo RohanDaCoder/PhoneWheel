@@ -72,16 +72,16 @@ Telemetry subscribed: `truck.speed` (→ km/h), `truck.brake.parking`,
 From the repository root (MinGW-w64 g++, e.g. MSYS2 UCRT64):
 
 ```powershell
-.\build_plugin.ps1          # builds plugin-c\phonewheel-scs.dll + runs the mock smoke test
+.\build_plugin.ps1          # builds plugin\phonewheel-scs.dll + runs the mock smoke test
 .\build_plugin.ps1 -SkipTest
 ```
 
-Or with make: `make -f plugin-c/Makefile && make -f plugin-c/Makefile test`.
+Or with make: `make -f plugin/Makefile && make -f plugin/Makefile test`.
 
 ## Layout
 
 ```
-plugin-c/
+plugin/
   plugin_main.cpp      SCS entry points + refcounted worker runtime (UDP/beacon threads)
   input_device.cpp     semantical input device + per-frame pull callback (lock-free snapshot)
   telemetry_sub.cpp    channel + configuration subscriptions (tel_* globals)

@@ -86,7 +86,7 @@ That's everything. The game log shows `[phonewheel] registered semantical input 
 | Handbrake | `parkingbrake` | bool |
 | F5 | `quicksave` | bool |
 
-Details, telemetry channels and the architecture: [plugin-c/README.md](plugin-c/README.md).
+Details, telemetry channels and the architecture: [plugin/README.md](plugin/README.md).
 
 ## Profiler
 
@@ -102,7 +102,7 @@ Tap **PROF** in the header to open the profiler: press **START**, drive as usual
 
 Gradle wrapper 9.1.0, Android Gradle Plugin 9.0.1 (built-in Kotlin 2.2.10 + Compose compiler), compileSdk 36, minSdk 26, targetSdk 34.
 
-**SCS plugin:** `build_plugin.ps1` compiles the C++17 plugin sources with MinGW g++ and runs the mock smoke test (game-free: mocks both `scs_*_init` registration tables, feeds channel/config values, sends real GW3T packets and checks the HELLO reply, the input event callback behavior and a full re-init cycle). Manual equivalent: `make -f plugin-c/Makefile && make -f plugin-c/Makefile test`.
+**SCS plugin:** `build_plugin.ps1` compiles the C++17 plugin sources with MinGW g++ and runs the mock smoke test (game-free: mocks both `scs_*_init` registration tables, feeds channel/config values, sends real GW3T packets and checks the HELLO reply, the input event callback behavior and a full re-init cycle). Manual equivalent: `make -f plugin/Makefile && make -f plugin/Makefile test`.
 
 ## Project Structure
 
@@ -125,7 +125,7 @@ android-app/
   build.gradle.kts
   settings.gradle.kts
   gradle/wrapper/
-plugin-c/
+plugin/
   plugin_main.cpp      SCS entry points + refcounted worker runtime (UDP/beacon threads)
   input_device.cpp     semantical input device + per-frame pull callback (lock-free snapshot)
   telemetry_sub.cpp    SCS channel/config subscriptions (tel_* globals)
@@ -167,4 +167,4 @@ README.md
 
 ## License
 
-PhoneWheel is licensed under the Apache License 2.0 — see [LICENSE](LICENSE) and the attribution notice in [NOTICE](NOTICE): derivative works must preserve attribution notices, and no trademark rights are granted. The vendored SCS SDK headers remain under their own MIT-style license (Copyright (C) 2016 SCS Software) — see `plugin-c/scs-sdk/LICENSE`.
+PhoneWheel is licensed under the Apache License 2.0 — see [LICENSE](LICENSE) and the attribution notice in [NOTICE](NOTICE): derivative works must preserve attribution notices, and no trademark rights are granted. The vendored SCS SDK headers remain under their own MIT-style license (Copyright (C) 2016 SCS Software) — see `plugin/scs-sdk/LICENSE`.

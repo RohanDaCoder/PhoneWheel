@@ -22,7 +22,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
-          $text = objdump -p plugin-c\phonewheel-scs.dll | Out-String
+          $text = objdump -p plugin\phonewheel-scs.dll | Out-String
           $exports = [regex]::Matches($text, 'scs_[a-z_]+') | ForEach-Object { $_.Value } | Sort-Object -Unique
           Write-Host "exports: $($exports -join ', ')"
           $expected = @('scs_input_init', 'scs_input_shutdown', 'scs_telemetry_init', 'scs_telemetry_shutdown')
@@ -33,5 +33,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: PhoneWheel-plugin-dll
-          path: plugin-c/phonewheel-scs.dll
+          path: plugin/phonewheel-scs.dll
           if-no-files-found: error

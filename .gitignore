@@ -16,9 +16,9 @@ signing/
 *.apk
 
 # Plugin build artifacts (rebuild via build_plugin.ps1)
-plugin-c/build/
-plugin-c/*.dll
-plugin-c/*.exe
+plugin/build/
+plugin/*.dll
+plugin/*.exe
 
 # IDE / OS
 .idea/
