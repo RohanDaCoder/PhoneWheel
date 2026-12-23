@@ -13,6 +13,7 @@ keystore.properties
 *.jks
 signing/
 .env
+*.apk
 
 # Bridge build artifacts (rebuild via build_bridge.ps1)
 bridge-c/*.exe
