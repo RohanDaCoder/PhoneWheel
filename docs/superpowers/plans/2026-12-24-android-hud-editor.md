@@ -52,29 +52,29 @@
 
 ### Task 1: HUD model + JSON codec + store (`hud/` package)
 
-- [ ] `HudModel.kt`: 16 `HudElementType` values (ANGLE, SPEED, FUEL_BAR, FUEL_TEXT, FUEL_CONS, ROUTE, THROTTLE_BAR, BRAKE_BAR, PARK, INDICATOR_LEFT, INDICATOR_RIGHT, HAZARD, ENGINE, LIGHTS, HIGH_BEAM, WIPER) with `label`/`hasLabel`/`hasAccent`; `HudElement` with defaults (text `#E6EDF3`, accent `#34D399`); `HudConfig` with list helpers (update/remove/move indices); `defaultHudConfig()` replicating the classic strip positions; `newElementId()`; `HudData` + `DEMO`.
-- [ ] `HudJson.kt`: round-trip codec per the schema; clamping; unknown type skip + count; duplicate id regeneration; color codec `#RRGGBB`/`#AARRGGBB` with invalid→default fallback.
-- [ ] `HudStore.kt`: active config in SharedPreferences key `hud_config` (JSON string, fallback default on parse failure), `hud_enabled` (default true); presets in `filesDir/hud/<safe-name>.json`; SAF export/import via `ContentResolver` streams.
-- [ ] Local compile check.
+- [x] `HudModel.kt`: 16 `HudElementType` values (ANGLE, SPEED, FUEL_BAR, FUEL_TEXT, FUEL_CONS, ROUTE, THROTTLE_BAR, BRAKE_BAR, PARK, INDICATOR_LEFT, INDICATOR_RIGHT, HAZARD, ENGINE, LIGHTS, HIGH_BEAM, WIPER) with `label`/`hasLabel`/`hasAccent`; `HudElement` with defaults (text `#E6EDF3`, accent `#34D399`); `HudConfig` with list helpers (update/remove/move indices); `defaultHudConfig()` replicating the classic strip positions; `newElementId()`; `HudData` + `DEMO`.
+- [x] `HudJson.kt`: round-trip codec per the schema; clamping; unknown type skip + count; duplicate id regeneration; color codec `#RRGGBB`/`#AARRGGBB` with invalid→default fallback.
+- [x] `HudStore.kt`: active config in SharedPreferences key `hud_config` (JSON string, fallback default on parse failure), `hud_enabled` (default true); presets in `filesDir/hud/<safe-name>.json`; SAF export/import via `ContentResolver` streams.
+- [x] Local compile check.
 
 ### Task 2: Element renderer + drive overlay
 
-- [ ] `HudElementView.kt`: per-type rendering (text readouts monospace, horizontal/vertical rounded bars, chips with app icons + blink phase for indicators), all sizes × `scale`, colors/opacity from the element, bounds callback via `onGloballyPositioned`.
-- [ ] `HudOverlay.kt`: `centerAtFraction` layout modifier (full-size slot, centered placement), z-order = list order, skips invisible elements, no pointer input.
-- [ ] `CenterPanel.kt`: `hudEnabled` param hides the classic strip; `HUD` header chip (`onHudEditorPress`).
-- [ ] `MainActivity.kt`: hoisted HUD state + store, per-frame `HudData` build in the existing ticker, overlay host, `resetAll` reset.
-- [ ] Local compile check.
+- [x] `HudElementView.kt`: per-type rendering (text readouts monospace, horizontal/vertical rounded bars, chips with app icons + blink phase for indicators), all sizes × `scale`, colors/opacity from the element, bounds callback via `onGloballyPositioned`.
+- [x] `HudOverlay.kt`: `centerAtFraction` layout modifier (full-size slot, centered placement), z-order = list order, skips invisible elements, no pointer input.
+- [x] `CenterPanel.kt`: `hudEnabled` param hides the classic strip; `HUD` header chip (`onHudEditorPress`).
+- [x] `MainActivity.kt`: hoisted HUD state + store, per-frame `HudData` build in the existing ticker, overlay host, `resetAll` reset.
+- [x] Local compile check.
 
 ### Task 3: Editor dialog + sheets + SAF wiring
 
-- [ ] `HudEditorDialog.kt`: full-screen dialog, aspect-correct preview canvas, tap-select + drag-move via bounds-map hit-testing (topmost last), top bar (ADD/PRESETS/IMPORT/EXPORT/RESET/DONE), status line, sheet switching.
-- [ ] `HudPropertySheet.kt`: visible/size/opacity/label controls, color swatches + hex input (text + accent), FRONT/BACK, DELETE.
-- [ ] `HudPaletteSheet.kt`: add-element palette grid; presets sheet (save-as + load/delete).
-- [ ] `MainActivity.kt`: `registerForActivityResult` CreateDocument/OpenDocument contracts as properties; export writes current config, import parses and replaces with status message; `SettingsDialog` gets the `hud_enabled` switch.
-- [ ] Local compile + full clean build (zero warnings).
+- [x] `HudEditorDialog.kt`: full-screen dialog, aspect-correct preview canvas, tap-select + drag-move via bounds-map hit-testing (topmost last), top bar (ADD/PRESETS/IMPORT/EXPORT/RESET/DONE), status line, sheet switching.
+- [x] `HudPropertySheet.kt`: visible/size/opacity/label controls, color swatches + hex input (text + accent), FRONT/BACK, DELETE.
+- [x] `HudPaletteSheet.kt`: add-element palette grid; presets sheet (save-as + load/delete).
+- [x] `MainActivity.kt`: `registerForActivityResult` CreateDocument/OpenDocument contracts as properties; export writes current config, import parses and replaces with status message; `SettingsDialog` gets the `hud_enabled` switch.
+- [x] Local compile + full clean build (zero warnings).
 
 ### Task 4: Docs + release chores
 
-- [ ] README: HUD editor section (open, edit, presets, import/export).
-- [ ] AGENTS.md: `hud/` in the Android bullet; editor entry points; JSON schema pointer.
-- [ ] Push, watch CI (`android.yml`) to green.
+- [x] README: HUD editor section (open, edit, presets, import/export).
+- [x] AGENTS.md: `hud/` in the Android bullet; editor entry points; JSON schema pointer.
+- [x] Push, watch CI (`android.yml`) to green.
