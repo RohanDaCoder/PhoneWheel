@@ -1,0 +1,35 @@
+name: Plugin
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Build plugin + mock smoke test
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          .\build_plugin.ps1
+      - name: Verify exported entry points
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          $exports = (objdump -p plugin-c\phonewheel-scs.dll | Select-String -Pattern '\[\s*\d+\]\s+(scs_\w+)').Matches.Groups |
+            Where-Object { $_.Name -eq 1 } | ForEach-Object { $_.Value } | Sort-Object -Unique
+          Write-Host "exports: $($exports -join ', ')"
+          $expected = @('scs_input_init', 'scs_input_shutdown', 'scs_telemetry_init', 'scs_telemetry_shutdown')
+          $missing = $expected | Where-Object { $exports -notcontains $_ }
+          if ($missing) { throw "missing exports: $($missing -join ', ')" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PhoneWheel-plugin-dll
+          path: plugin-c/phonewheel-scs.dll
+          if-no-files-found: error
