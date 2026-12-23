@@ -92,6 +92,18 @@ Details, telemetry channels and the architecture: [plugin/README.md](plugin/READ
 
 Tap **PROF** in the header to open the profiler: press **START**, drive as usual (you can close the dialog — sampling continues), reopen to **STOP**, then export. It captures frame-time percentiles/FPS/jank, packet/PONG counts with RTT min/avg/max/jitter, and CPU/memory deltas, and writes a versioned JSON report (`profiler-<timestamp>.json`) that you can save to a file, share, or copy to the clipboard.
 
+## HUD editor
+
+Tap **HUD** in the header to open the drag-and-drop HUD editor. Every readout the app shows — steering angle, speed, fuel bar/level/consumption, route distance, throttle/brake bars, parking brake, indicators, hazard, engine, lights, high beam, wipers — is an element you can add any number of, drag to position, resize (0.4x–3x), recolor, fade, hide, reorder or delete. The preview canvas matches the real screen shape and shows demo values; while driving the same elements render live telemetry in an overlay that never blocks the buttons underneath.
+
+Layouts are stored as versioned JSON (`hudVersion: 1`):
+
+- the active layout is saved automatically on every edit and restored on launch;
+- named presets live on the device (`PRESETS` sheet: save/load/delete);
+- **EXPORT JSON / IMPORT JSON** write and read `.json` files through the system file picker, so layouts can be shared between phones. Import is tolerant: unknown element types are skipped and reported, out-of-range values are clamped, duplicate ids are regenerated.
+
+Toggle the overlay off with the *Custom HUD overlay* switch in Settings to get the classic fixed strip back.
+
 ## Build
 
 **Android client (Kotlin + Jetpack Compose):** requires JDK 17+ and Android SDK 36. The SDK is located via `ANDROID_SDK_ROOT` or untracked `android-app/local.properties`. Release signing reads `android-app/keystore.properties` (copy `android-app/keystore.properties.example` and fill in local values; gitignored). Signing key lives in `signing/release.keystore` (gitignored - back it up with its password; losing either requires uninstalling before reinstalling with a new key).
