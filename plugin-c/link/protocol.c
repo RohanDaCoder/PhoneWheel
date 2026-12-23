@@ -18,7 +18,7 @@ Ack ingest(const char *s, int n) {
         }
         return a;
     }
-    EnterCriticalSection(&lock);
+    in_write_begin();
     if (b.flags & 1) {                              /* flush: immediate release */
         in.steer = in.thr = in.brk = 0; in.btn = 0; in.rtt = 0; in.seen = 0; in.ts = -1;
         in.last_ts = b.ts;
@@ -33,7 +33,7 @@ Ack ingest(const char *s, int n) {
         in.pkts++;
         a = (Ack){1, in.ts, in.pkts};
     }
-    LeaveCriticalSection(&lock);
+    in_write_end();
     return a;
 }
 

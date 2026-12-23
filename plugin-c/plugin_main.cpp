@@ -33,12 +33,12 @@ HANDLE worker_handles[2] = {NULL, NULL};
 
 void reset_link_state(void) {
     /* Same values as the static initializer in state.c, so a re-init cycle
-     * (sdk reinit) starts from a clean link snapshot. */
-    EnterCriticalSection(&lock);
+     * (sdk reinit) starts from a clean link snapshot. Runs before the UDP
+     * worker (re)starts (and after it joined on the way down), so it can
+     * write `in` directly. */
     in.steer = 0; in.thr = 0; in.brk = 0; in.btn = 0; in.rtt = 0;
     in.ts = -1; in.last_ts = -1; in.seen = 0; in.pkts = 0;
     snprintf(in.ip, sizeof in.ip, "-");
-    LeaveCriticalSection(&lock);
 }
 
 void workers_stop(void) {
@@ -53,7 +53,6 @@ void workers_stop(void) {
             worker_handles[i] = NULL;
         }
     }
-    DeleteCriticalSection(&lock);   /* re-created by the next start */
     WSACleanup();
 }
 
@@ -65,7 +64,6 @@ BOOL workers_start(void) {   /* runtime_refs == 1 on entry */
         scs_logging::writef(SCS_LOG_TYPE_error, "WSAStartup failed (%d)", WSAGetLastError());
         return FALSE;
     }
-    state_init();
     reset_link_state();
     worker_handles[0] = CreateThread(NULL, 0, udp_thread, NULL, 0, NULL);
     worker_handles[1] = CreateThread(NULL, 0, beacon_thread, NULL, 0, NULL);

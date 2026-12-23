@@ -35,10 +35,10 @@ DWORD WINAPI udp_thread(LPVOID unused) {
         if (n <= 0) { if (pw_stop) break; continue; }
         buf[n] = 0;
         char ip[46]; inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
-        EnterCriticalSection(&lock);
+        in_write_begin();
         int fresh = strcmp(ip, "127.0.0.1") && strcmp(in.ip, ip);
         if (fresh) snprintf(in.ip, sizeof in.ip, "%s", ip);
-        LeaveCriticalSection(&lock);
+        in_write_end();
         if (fresh) logmsg("[udp] phone at %s", ip);
         Ack a = ingest(buf, n);
         ULONGLONG now = GetTickCount64();

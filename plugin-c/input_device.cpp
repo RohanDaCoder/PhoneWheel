@@ -105,21 +105,20 @@ struct Device {
     }
 
     /* Snapshot the link state and queue one event per changed input.
-     * Runs on the game main thread; the lock is held only for the snapshot,
-     * never during event delivery. */
+     * Runs on the game main thread; the copy is lock-free (seqlock), so
+     * the pull never waits on the UDP worker. */
     void begin_frame(const bool after_activation) {
         /* After (re)activation every input is reported so the game receives
          * the complete device state (the SDK example does the same). */
         const bool force = after_activation;
         if (force) memset(sent, 0, sizeof sent);
 
-        EnterCriticalSection(&lock);
-        const int conn = in.seen && GetTickCount64() - in.seen < TIMEOUT_MS;
-        const double steer = conn ? in.steer : 0.0;
-        const double thr = conn ? in.thr : 0.0;
-        const double brk = conn ? in.brk : 0.0;
-        const unsigned btn = conn ? in.btn : 0u;
-        LeaveCriticalSection(&lock);
+        const InState s = in_snapshot();
+        const int conn = s.seen && GetTickCount64() - s.seen < TIMEOUT_MS;
+        const double steer = conn ? s.steer : 0.0;
+        const double thr = conn ? s.thr : 0.0;
+        const double brk = conn ? s.brk : 0.0;
+        const unsigned btn = conn ? s.btn : 0u;
 
         const float axes[AXIS_COUNT] = {
             (float)clampd(steer, -1, 1),

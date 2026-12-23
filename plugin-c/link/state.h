@@ -1,5 +1,10 @@
-/* Shared runtime state: the phone link snapshot, the lock guarding it, and
- * the fatal/stop flags. Owner: state.c.
+/* Shared runtime state: the phone link snapshot, its seqlock publication,
+ * and the fatal/stop flags. Owner: state.c.
+ *
+ * The UDP worker is the only writer while the workers run (game-thread
+ * writes happen only before the worker starts / after it joins, inside
+ * workers_start/workers_stop). Readers on the game main thread (the
+ * per-frame input pull) copy the state lock-free via in_snapshot().
  *
  * `pw_stop` is set by the plugin shutdown path so the UDP/beacon worker
  * threads can exit promptly (and as a last resort on DLL_PROCESS_DETACH). */
@@ -21,12 +26,16 @@ typedef struct {
     char ip[46];
 } InState;
 
-extern CRITICAL_SECTION lock;
-extern InState in;                 /* written by the UDP thread under `lock` */
-extern volatile LONG fatal;        /* set on bind failure; main() exits */
+extern InState in;                 /* writer side only: the UDP worker */
+extern volatile LONG fatal;        /* set on bind failure */
 extern volatile LONG pw_stop;      /* set by the plugin to stop the workers */
 
-void state_init(void);             /* InitializeCriticalSectionAndSpinCount(&lock, 4000) */
+/* Writer (UDP thread): bracket `in` mutations; readers retry while the
+ * sequence is odd or changed under them. */
+void in_write_begin(void);
+void in_write_end(void);
+/* Lock-free consistent copy of the link state (game main thread). */
+InState in_snapshot(void);
 #ifdef __cplusplus
 }
 #endif
